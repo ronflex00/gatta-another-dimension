@@ -3,7 +3,7 @@
 ## Session: 2026-12-14
 
 ### Current Status
-- **Phase:** 1 - Socle: complete, waiting for Gatta's validation
+- **Phase:** 2 - Avatar: 3 variants ready, waiting for Gatta's choice
 - **Started:** 2026-12-14
 
 ### Actions Taken
@@ -34,3 +34,10 @@
 | Error | Resolution |
 |-------|------------|
 | Empty remote repo | Restart from zero |
+
+## Phase 2 (2026-12-14)
+- Style guide docs/art/avatar-style.md. Generator tools/blender/build_avatar.py (skin modifier + subsurf, deformed-sphere head, raycast-placed face, 40 noise-driven 6-sided lock tubes with head, face, neck and shoulder avoidance).
+- toonify.ts (TDD: 6 tests red → green): flat toon_* materials → MeshToonMaterial + inverted-hull outline (skinned-ready). Shader bug (objectNormal undefined in MeshBasicMaterial) caught by the preview render and fixed.
+- Dev preview avatar-preview.html + tools/render-avatar-previews.mjs (vite + playwright) → docs/screenshots/phase-2/variantes/.
+- Fresh checks: tsc ✔, vitest 60/60 ✔, build ✔, playwright 3/3 ✔.
+- Known: the 3 variant GLBs (1.2 MB) are copied to dist via public/; keep only the chosen one after the choice.

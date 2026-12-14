@@ -1,0 +1,727 @@
+"""
+GATTA avatar generator (Blender 5.x, headless).
+
+    blender -b --factory-startup -P tools/blender/build_avatar.py -- --variant all --out-dir public/models/variants
+
+Builds the character entirely from code: head + anime face, freeform locs, hands, and one of
+three outfits. Blender axes: Z up, the character faces -Y (it faces +Z after glTF export).
+Origin between the feet. Materials are flat colours named toon_<role>; the runtime turns them
+into MeshToonMaterial + outline. See docs/art/avatar-style.md.
+"""
+import argparse
+import json
+import math
+import os
+import random
+import sys
+
+import bmesh
+import bpy
+from mathutils import Matrix, Vector, noise
+from mathutils.bvhtree import BVHTree
+
+# ---------------------------------------------------------------------------- setup
+
+def parse_args():
+    argv = sys.argv[sys.argv.index("--") + 1:] if "--" in sys.argv else []
+    p = argparse.ArgumentParser()
+    p.add_argument("--variant", default="all", choices=["v1", "v2", "v3", "all"])
+    p.add_argument("--out-dir", default="public/models/variants")
+    p.add_argument("--save-blend", action="store_true")
+    return p.parse_args(argv)
+
+
+def reset_scene():
+    bpy.ops.wm.read_factory_settings(use_empty=True)
+    MATERIALS.clear()
+
+
+def link(ob):
+    bpy.context.scene.collection.objects.link(ob)
+    return ob
+
+
+# ---------------------------------------------------------------------------- materials
+
+MATERIALS = {}
+
+
+def srgb_to_linear(c):
+    return c / 12.92 if c <= 0.04045 else ((c + 0.055) / 1.055) ** 2.4
+
+
+def mat(role, hex_color):
+    name = f"toon_{role}"
+    if name in MATERIALS:
+        return MATERIALS[name]
+    h = hex_color.lstrip("#")
+    rgb = [srgb_to_linear(int(h[i:i + 2], 16) / 255) for i in (0, 2, 4)]
+    m = bpy.data.materials.new(name)
+    try:
+        if not m.use_nodes:
+            m.use_nodes = True
+    except AttributeError:
+        pass
+    bsdf = m.node_tree.nodes.get("Principled BSDF")
+    if bsdf:
+        bsdf.inputs["Base Color"].default_value = (*rgb, 1.0)
+        bsdf.inputs["Roughness"].default_value = 1.0
+        bsdf.inputs["Metallic"].default_value = 0.0
+    m.diffuse_color = (*rgb, 1.0)
+    MATERIALS[name] = m
+    return m
+
+
+SKIN = "#5C3522"
+SKIN_DARK = "#3F2216"
+LOCKS = "#1B130E"
+SCALP = "#24170F"
+INK = "#111116"
+RED = "#EF3E42"
+CREAM = "#FFF4E6"
+YELLOW = "#F7C843"
+CYAN = "#5BBEC8"
+METAL = "#C9C3B8"
+
+# ---------------------------------------------------------------------------- mesh helpers
+
+def obj_from_bmesh(name, bm, material, smooth=True):
+    me = bpy.data.meshes.new(name)
+    bm.to_mesh(me)
+    bm.free()
+    if smooth:
+        for p in me.polygons:
+            p.use_smooth = True
+    ob = link(bpy.data.objects.new(name, me))
+    ob.data.materials.append(material)
+    return ob
+
+
+def skin_chain(name, nodes, edges, material, subdiv=2):
+    """nodes: [((x,y,z), (rx, ry)), ...]. Skin modifier + subdivision = organic garment/limb."""
+    me = bpy.data.meshes.new(name)
+    me.from_pydata([n[0] for n in nodes], edges, [])
+    ob = link(bpy.data.objects.new(name, me))
+    mod = ob.modifiers.new("Skin", "SKIN")
+    mod.use_smooth_shade = True
+    mod.branch_smoothing = 0.6
+    data = me.skin_vertices[0].data
+    for i, n in enumerate(nodes):
+        data[i].radius = n[1]
+        data[i].use_root = i == 0
+    if subdiv:
+        s = ob.modifiers.new("Subdiv", "SUBSURF")
+        s.levels = subdiv
+        s.render_levels = subdiv
+    ob.data.materials.append(material)
+    return ob
+
+
+def mirror_nodes(nodes):
+    return [((-p[0], p[1], p[2]), r) for p, r in nodes]
+
+
+def ellipsoid(name, center, radii, material, rot=None, segs=(12, 8)):
+    bm = bmesh.new()
+    bmesh.ops.create_uvsphere(bm, u_segments=segs[0], v_segments=segs[1], radius=1.0)
+    m = Matrix.Translation(center) @ (rot.to_matrix().to_4x4() if rot else Matrix()) @ Matrix.Diagonal((*radii, 1))
+    bmesh.ops.transform(bm, matrix=m, verts=bm.verts)
+    return obj_from_bmesh(name, bm, material)
+
+
+def rbox(name, center, size, material, rot=None, bevel=0.006):
+    bm = bmesh.new()
+    bmesh.ops.create_cube(bm, size=1.0)
+    m = Matrix.Translation(center) @ (rot.to_matrix().to_4x4() if rot else Matrix()) @ Matrix.Diagonal((*size, 1))
+    bmesh.ops.transform(bm, matrix=m, verts=bm.verts)
+    ob = obj_from_bmesh(name, bm, material, smooth=False)
+    if bevel:
+        b = ob.modifiers.new("Bevel", "BEVEL")
+        b.width = bevel
+        b.segments = 2
+        b.limit_method = "NONE"
+    return ob
+
+
+def ring(name, center, major, minor, material, rot=None, segs=22, sides=5):
+    """Torus (cuffs, chain, collars)."""
+    bm = bmesh.new()
+    rings = []
+    for i in range(segs):
+        a = i / segs * math.tau
+        c = Vector((math.cos(a) * major, math.sin(a) * major, 0))
+        out = Vector((math.cos(a), math.sin(a), 0))
+        rings.append([bm.verts.new(c + out * math.cos(b) * minor + Vector((0, 0, math.sin(b) * minor)))
+                      for b in (j / sides * math.tau for j in range(sides))])
+    for i in range(segs):
+        r0, r1 = rings[i], rings[(i + 1) % segs]
+        for j in range(sides):
+            bm.faces.new((r0[j], r1[j], r1[(j + 1) % sides], r0[(j + 1) % sides]))
+    m = Matrix.Translation(center) @ (rot.to_matrix().to_4x4() if rot else Matrix())
+    bmesh.ops.transform(bm, matrix=m, verts=bm.verts)
+    bmesh.ops.recalc_face_normals(bm, faces=bm.faces)
+    return obj_from_bmesh(name, bm, material)
+
+
+def tube(bm, pts, radius_fn, sides=6, twist=0.0, flatten=1.0, cap_tip=True):
+    """Tube along pts with parallel-transport frames. radius_fn(t) -> radius, t in 0..1."""
+    n = len(pts)
+    tangents = []
+    for i in range(n):
+        a = pts[max(i - 1, 0)]
+        b = pts[min(i + 1, n - 1)]
+        tangents.append((b - a).normalized())
+    ref = Vector((0, 0, 1)) if abs(tangents[0].z) < 0.9 else Vector((1, 0, 0))
+    normal = tangents[0].cross(ref).normalized()
+    rings = []
+    for i, p in enumerate(pts):
+        if i > 0:
+            axis = tangents[i - 1].cross(tangents[i])
+            if axis.length > 1e-6:
+                ang = tangents[i - 1].angle(tangents[i])
+                normal = (Matrix.Rotation(ang, 3, axis.normalized()) @ normal).normalized()
+        binormal = tangents[i].cross(normal).normalized()
+        t = i / (n - 1)
+        r = radius_fn(t)
+        spin = twist * t
+        ring_v = []
+        for j in range(sides):
+            a = j / sides * math.tau + spin
+            off = normal * (math.cos(a) * r * flatten) + binormal * (math.sin(a) * r)
+            ring_v.append(bm.verts.new(p + off))
+        rings.append(ring_v)
+    for i in range(n - 1):
+        for j in range(sides):
+            bm.faces.new((rings[i][j], rings[i][(j + 1) % sides], rings[i + 1][(j + 1) % sides], rings[i + 1][j]))
+    if cap_tip:
+        tip = bm.verts.new(pts[-1] + tangents[-1] * radius_fn(1.0) * 0.9)
+        for j in range(sides):
+            bm.faces.new((rings[-1][j], rings[-1][(j + 1) % sides], tip))
+    # root end stays open: it is buried in the scalp
+
+
+def tube_obj(name, pts, radius, material, sides=6, flatten=1.0):
+    bm = bmesh.new()
+    tube(bm, [Vector(p) for p in pts], (radius if callable(radius) else (lambda t: radius)), sides=sides, flatten=flatten, cap_tip=False)
+    bmesh.ops.recalc_face_normals(bm, faces=bm.faces)
+    return obj_from_bmesh(name, bm, material)
+
+
+def look_rot(normal):
+    """Rotation turning the local -Y axis onto `normal` (decals sitting on a surface)."""
+    return Vector((0, -1, 0)).rotation_difference(normal)
+
+
+# ---------------------------------------------------------------------------- body landmarks
+
+HEAD_C = Vector((0, 0, 1.635))
+HEAD_R = Vector((0.104, 0.114, 0.128))  # half extents x (width), y (depth), z (height)
+SHOULDER = Vector((0.20, 0.0, 1.39))
+ELBOW = Vector((0.356, 0.0, 1.182))
+WRIST = Vector((0.49, 0.0, 0.99))
+
+
+def head_shape(v):
+    """Unit-sphere vertex -> anime head (narrow pointed chin, round skull)."""
+    x, y, z = v
+    if z < 0:
+        t = -z
+        x *= 1 - 0.30 * t ** 1.8
+        if y > 0:
+            y *= 1 - 0.38 * t
+        else:
+            y *= 1 - 0.10 * t
+    else:
+        if y > 0:
+            y *= 1.06
+    return Vector((x * HEAD_R.x, y * HEAD_R.y, z * HEAD_R.z)) + HEAD_C
+
+
+def build_head():
+    bm = bmesh.new()
+    bmesh.ops.create_uvsphere(bm, u_segments=28, v_segments=18, radius=1.0)
+    for v in bm.verts:
+        v.co = head_shape(v.co)
+    bvh = BVHTree.FromBMesh(bm)
+    obj_from_bmesh("Head", bm, mat("skin", SKIN))
+    return bvh
+
+
+def surface(bvh, origin, direction):
+    hit = bvh.ray_cast(Vector(origin), Vector(direction).normalized())
+    if hit[0] is None:
+        raise RuntimeError(f"no surface hit from {origin}")
+    return hit[0], hit[1]
+
+
+def surface_curve(bvh, pts_xz, lift):
+    out = []
+    for x, z in pts_xz:
+        p, n = surface(bvh, (x, -1, z), (0, 1, 0))
+        out.append(p + n * lift)
+    return out
+
+
+def build_face(head_bvh):
+    white = mat("face_white", "#F4EDE2")
+    iris = mat("face_iris", "#3A2414")
+    pupil = mat("face_pupil", "#0B0807")
+    shine = mat("face_shine", "#FFFFFF")
+    dark = mat("face_line", "#120C09")
+    nose = mat("face_nose", SKIN_DARK)
+    EYE_Z = 1.614
+    for side in (1, -1):
+        x = 0.044 * side
+        p, n = surface(head_bvh, (x, -1, EYE_Z), (0, 1, 0))
+        rot = look_rot(n)
+        tilt = Matrix.Rotation(-0.08 * side, 4, n).to_quaternion() @ rot
+        ellipsoid(f"Face_EyeWhite_{side}", p + n * 0.0012, (0.029, 0.006, 0.019), white, tilt)
+        ip = p + n * 0.005 + Vector((-0.003 * side, 0, 0.001))
+        ellipsoid(f"Face_Iris_{side}", ip, (0.015, 0.004, 0.0185), iris, rot)
+        ellipsoid(f"Face_Pupil_{side}", ip + n * 0.003, (0.0068, 0.002, 0.0095), pupil, rot)
+        ellipsoid(f"Face_Shine_{side}", ip + n * 0.0055 + Vector((0.004 * side, 0, 0.008)), (0.0048, 0.0015, 0.0048), shine, rot, segs=(8, 6))
+        ellipsoid(f"Face_Shine2_{side}", ip + n * 0.0055 + Vector((-0.005 * side, 0, -0.009)), (0.0022, 0.0012, 0.0022), shine, rot, segs=(8, 6))
+        # upper lash line along the top of the eye, with a small outer wing
+        lash = surface_curve(head_bvh, [(x - 0.028 * side, EYE_Z + 0.011), (x - 0.008 * side, EYE_Z + 0.019),
+                                        (x + 0.014 * side, EYE_Z + 0.018), (x + 0.03 * side, EYE_Z + 0.008)], 0.004)
+        tube_obj(f"Face_Lash_{side}", lash, lambda t: 0.003 * (1 - 0.35 * abs(2 * t - 1)), dark, sides=5, flatten=0.6)
+        # thick, marked brows, inner end slightly lower (confident look)
+        brow = surface_curve(head_bvh, [(0.016 * side, 1.651), (0.042 * side, 1.661), (0.071 * side, 1.66)], 0.004)
+        tube_obj(f"Face_Brow_{side}", brow, lambda t: 0.0078 * (1 - 0.3 * t), dark, sides=5, flatten=0.55)
+        ellipsoid(f"Ear_{side}", Vector((0.101 * side, 0.008, 1.612)), (0.014, 0.024, 0.031), mat("skin", SKIN), segs=(10, 8))
+    np_, nn = surface(head_bvh, (0, -1, 1.585), (0, 1, 0))
+    ellipsoid("Face_Nose", np_ + nn * 0.003, (0.013, 0.008, 0.009), nose, look_rot(nn), segs=(10, 8))
+    smile = surface_curve(head_bvh, [(-0.019, 1.556), (-0.007, 1.551), (0.007, 1.551), (0.019, 1.556)], 0.0025)
+    tube_obj("Face_Mouth", smile, 0.0024, dark, sides=5, flatten=0.6)
+
+
+def build_neck_hands():
+    skin = mat("skin", SKIN)
+    skin_chain("Neck", [((0, 0.006, 1.40), (0.06, 0.056)), ((0, 0.012, 1.57), (0.053, 0.05))], [(0, 1)], skin, subdiv=2)
+    hand = [
+        ((0.485, 0.0, 0.995), (0.03, 0.024)),
+        ((0.515, -0.004, 0.93), (0.042, 0.022)),
+        ((0.538, -0.008, 0.865), (0.036, 0.019)),
+        ((0.505, -0.038, 0.935), (0.014, 0.014)),  # thumb
+    ]
+    edges = [(0, 1), (1, 2), (1, 3)]
+    skin_chain("Hand_L", hand, edges, skin, subdiv=1)
+    skin_chain("Hand_R", mirror_nodes(hand), edges, skin, subdiv=1)
+
+
+# ---------------------------------------------------------------------------- hair
+
+def hairline(theta):
+    """Relative scalp height (z - head centre) below which there is no hair. theta 0 = front."""
+    k = (1 - math.cos(theta)) / 2  # 0 front .. 1 back
+    return 0.078 * (1 - k) + (-0.085) * k + 0.012 * math.sin(theta) ** 2
+
+
+def build_scalp():
+    bm = bmesh.new()
+    bmesh.ops.create_uvsphere(bm, u_segments=32, v_segments=20, radius=1.0)
+    for v in bm.verts:
+        v.co = HEAD_C + (head_shape(v.co) - HEAD_C) * 1.035
+    kill = []
+    for v in bm.verts:
+        rel = v.co - HEAD_C
+        theta = math.atan2(abs(rel.x), -rel.y)
+        if rel.z < hairline(theta) - 0.004:
+            kill.append(v)
+    bmesh.ops.delete(bm, geom=kill, context="VERTS")
+    obj_from_bmesh("Scalp", bm, mat("scalp", SCALP))
+
+
+def fibonacci_sphere(n):
+    pts = []
+    ga = math.pi * (3 - math.sqrt(5))
+    for i in range(n):
+        z = 1 - 2 * (i + 0.5) / n
+        r = math.sqrt(1 - z * z)
+        pts.append(Vector((math.cos(ga * i) * r, math.sin(ga * i) * r, z)))
+    return pts
+
+
+def lock_roots(count, rng):
+    candidates = []
+    for d in fibonacci_sphere(900):
+        p = head_shape(d)
+        rel = p - HEAD_C
+        theta = math.atan2(abs(rel.x), -rel.y)
+        if rel.z > hairline(theta) + 0.012:
+            candidates.append((p, theta))
+    rng.shuffle(candidates)
+    chosen = []
+    min_d = 0.05
+    while len(chosen) < count and min_d > 0.01:
+        for p, th in candidates:
+            if len(chosen) >= count:
+                break
+            if all((p - q).length >= min_d for q, _ in chosen):
+                chosen.append((p, th))
+        min_d *= 0.9
+    return chosen
+
+
+def keep_out(p, head_bvh, margin):
+    # head / skull
+    loc, nrm, _, dist = head_bvh.find_nearest(p)
+    if loc is not None:
+        inside = (p - loc).dot(nrm) < 0
+        if inside or dist < margin:
+            p = loc + nrm * margin
+    rel = p - HEAD_C
+    # keep the face clear: nothing in front of the eyes, nose or mouth
+    if rel.y < -0.03 and abs(rel.x) < 0.088 and -0.12 < rel.z < 0.075:
+        p.x = math.copysign(0.088, rel.x if abs(rel.x) > 1e-4 else 1)
+    # neck cylinder
+    r_xy = math.hypot(p.x, p.y - 0.012)
+    if 1.36 < p.z < 1.56 and r_xy < 0.11:
+        s = 0.11 / max(r_xy, 1e-4)
+        p.x *= s
+        p.y = 0.012 + (p.y - 0.012) * s
+    # shoulders / hood: locks rest on them instead of passing through
+    if p.z < 1.47 and abs(p.x) < 0.3:
+        if p.y < 0.06:
+            p.z = 1.47
+        else:
+            p.y = max(p.y, 0.15)
+            p.z = max(p.z, 1.35)
+    return p
+
+
+def build_locks(head_bvh, seed=7, count=40):
+    rng = random.Random(seed)
+    bm = bmesh.new()
+    roots = lock_roots(count, rng)
+    stats = {"locks": len(roots)}
+    for i, (root, theta) in enumerate(roots):
+        rel = root - HEAD_C
+        front = theta < 0.9
+        back = theta > 2.1
+        if front:
+            length = rng.uniform(0.13, 0.19)
+        elif back:
+            length = rng.uniform(0.24, 0.33)
+        else:
+            length = rng.uniform(0.19, 0.27)
+        fused = rng.random() < 0.16
+        r0 = rng.uniform(0.0125, 0.019) * (1.55 if fused else 1.0)
+        flatten = 1.6 if fused else rng.uniform(0.85, 1.15)
+        steps = 10
+        step = length / steps
+        nrm = rel.normalized()
+        horiz = Vector((rel.x, rel.y, 0))
+        horiz = horiz.normalized() if horiz.length > 1e-4 else Vector((side_guess := rng.uniform(-1, 1), 0.3, 0)).normalized()
+        d = (horiz * 0.9 + nrm * 0.6).normalized()
+        p = root - nrm * 0.012  # bury the root in the scalp
+        pts = [p.copy()]
+        nseed = Vector((rng.uniform(0, 100), rng.uniform(0, 100), rng.uniform(0, 100)))
+        side = math.copysign(1, rel.x) if abs(rel.x) > 0.01 else rng.choice((-1, 1))
+        for s in range(steps):
+            t = (s + 1) / steps
+            grav = 0.55 + 1.5 * t
+            wob = noise.noise_vector(p * 9 + nseed) * 0.55
+            push = Vector((side * 0.55, 0.15, 0)) if front else Vector((0, 0, 0))
+            d = (d + Vector((0, 0, -grav)) * 0.45 + wob * 0.35 + push * 0.4).normalized()
+            if d.z > 0.12:  # never climb: volume yes, arches no
+                d.z = 0.12
+                d.normalize()
+            q = keep_out(p + d * step, head_bvh, (0.022 if s < 3 else 0.012) + r0)
+            d = (q - p).normalized() if (q - p).length > 1e-5 else d
+            p = q
+            pts.append(p.copy())
+        phase = rng.uniform(0, math.tau)
+        bumps = rng.uniform(2.0, 3.5)
+
+        def radius(t, r0=r0, phase=phase, bumps=bumps):
+            taper = 1 - 0.38 * t ** 1.3
+            bulge = 1 + 0.13 * math.sin(t * math.pi * bumps + phase)
+            return r0 * taper * bulge
+
+        tube(bm, pts, radius, sides=6, twist=rng.uniform(-2.5, 2.5), flatten=flatten)
+    bmesh.ops.recalc_face_normals(bm, faces=bm.faces)
+    obj_from_bmesh("Locks", bm, mat("locks", LOCKS))
+    return stats
+
+
+# ---------------------------------------------------------------------------- outfits
+
+def torso_nodes(hem, waist, chest, upper, neck, sleeve_r, cuff_z=0.995):
+    L = [
+        ((0, 0, 0.86), hem),
+        ((0, 0, 0.98), waist),
+        ((0, 0, 1.20), chest),
+        ((0, 0, 1.37), upper),
+        ((0, 0.01, 1.455), neck),
+        ((SHOULDER.x, 0, SHOULDER.z), (sleeve_r[0], sleeve_r[0] * 0.95)),
+        ((ELBOW.x, 0, ELBOW.z), (sleeve_r[1], sleeve_r[1])),
+        ((WRIST.x, 0, cuff_z), (sleeve_r[2], sleeve_r[2])),
+    ]
+    R = [((-p[0], p[1], p[2]), r) for p, r in L[5:]]
+    nodes = L + R
+    edges = [(0, 1), (1, 2), (2, 3), (3, 4), (3, 5), (5, 6), (6, 7), (3, 8), (8, 9), (9, 10)]
+    return nodes, edges
+
+
+def legs(name, material, pelvis, hip, knee, ankle, ankle_z=0.13):
+    """Pants: two separate leg chains + a pelvis volume (avoids skin-branch artefacts)."""
+    leg = [((0.098, 0.0, 0.95), hip), ((0.102, 0, 0.82), hip), ((0.11, -0.005, 0.48), knee), ((0.115, 0, ankle_z), ankle)]
+    e = [(0, 1), (1, 2), (2, 3)]
+    a = skin_chain(f"{name}_L", leg, e, material)
+    b = skin_chain(f"{name}_R", mirror_nodes(leg), e, material)
+    ellipsoid(f"{name}_Pelvis", Vector((0, 0.005, 0.9)), (pelvis[0], pelvis[1], 0.085), material, segs=(14, 8))
+    return a, b
+
+
+def bvh_of(ob):
+    dg = bpy.context.evaluated_depsgraph_get()
+    return BVHTree.FromObject(ob, dg)
+
+
+def bake(ob):
+    """Apply modifiers into a plain mesh (needed before cutting faces)."""
+    dg = bpy.context.evaluated_depsgraph_get()
+    me = bpy.data.meshes.new_from_object(ob.evaluated_get(dg))
+    name = ob.name
+    mats = list(ob.data.materials)
+    bpy.data.objects.remove(ob)
+    new = link(bpy.data.objects.new(name, me))
+    for m in mats:
+        if m.name not in [x.name for x in new.data.materials]:
+            new.data.materials.append(m)
+    return new
+
+
+def open_front(ob, half_width_fn, zmin, zmax, thickness=0.008):
+    ob = bake(ob)
+    bm = bmesh.new()
+    bm.from_mesh(ob.data)
+    kill = [f for f in bm.faces
+            if (c := f.calc_center_median()).y < -0.04 and zmin < c.z < zmax and abs(c.x) < half_width_fn(c.z)]
+    bmesh.ops.delete(bm, geom=kill, context="FACES")
+    bm.to_mesh(ob.data)
+    bm.free()
+    sol = ob.modifiers.new("Solidify", "SOLIDIFY")
+    sol.thickness = thickness
+    sol.offset = 1
+    return ob
+
+
+def on_front(bvh, x, z, lift=0.004):
+    p, n = surface(bvh, (x, -1, z), (0, 1, 0))
+    return p + n * lift, n
+
+
+def on_side(bvh, side, y, z, lift=0.004):
+    p, n = surface(bvh, (side * 1.0, y, z), (-side, 0, 0))
+    return p + n * lift, n
+
+
+def shoe(prefix, side, upper, sole, accent, high=True, chunky=False, sole_stripe=None):
+    x = 0.115 * side
+    sole_h = 0.06 if chunky else 0.042
+    rbox(f"{prefix}_Sole_{side}", (x, -0.04, sole_h / 2), (0.118 if chunky else 0.108, 0.265, sole_h), mat(sole[0], sole[1]), bevel=0.014)
+    top = 0.175 if high else 0.115
+    skin_chain(f"{prefix}_Upper_{side}", [
+        ((x, 0.02, top), (0.054, 0.058)),
+        ((x, 0.035, sole_h + 0.045), (0.054, 0.05)),
+        ((x, -0.06, sole_h + 0.04), (0.054, 0.045)),
+        ((x, -0.135, sole_h + 0.022), (0.047, 0.03)),
+    ], [(0, 1), (1, 2), (2, 3)], mat(upper[0], upper[1]), subdiv=2)
+    rbox(f"{prefix}_Panel_{side}", (x + side * 0.052, -0.02, sole_h + 0.035), (0.012, 0.12, 0.045), mat(accent[0], accent[1]),
+         rot=Matrix.Rotation(-0.12 * side, 4, "Z").to_quaternion(), bevel=0.006)
+    rbox(f"{prefix}_Toe_{side}", (x, -0.155, sole_h + 0.012), (0.085, 0.04, 0.03), mat(sole[0], sole[1]), bevel=0.012)
+    ring(f"{prefix}_Collar_{side}", (x, 0.012, top - 0.004), 0.058, 0.011, mat(accent[0], accent[1]), segs=20)
+    rbox(f"{prefix}_Heel_{side}", (x, 0.085, sole_h + 0.04), (0.07, 0.018, 0.07), mat(accent[0], accent[1]), bevel=0.008)
+    if sole_stripe:
+        rbox(f"{prefix}_SoleStripe_{side}", (x, -0.035, sole_h * 0.55), ((0.118 if chunky else 0.108) + 0.004, 0.24, 0.008), mat(sole_stripe[0], sole_stripe[1]), bevel=0)
+
+
+def chain_necklace(z=1.452, major=0.092):
+    ring("Acc_Chain", (0, -0.012, z), major, 0.0032, mat("metal", METAL), rot=Matrix.Rotation(-0.42, 4, "X").to_quaternion(), segs=32, sides=5)
+
+
+def finger_ring():
+    ring("Acc_Ring", (-0.528, -0.012, 0.884), 0.013, 0.0035, mat("metal", METAL), rot=Matrix.Rotation(0.4, 4, "Y").to_quaternion(), segs=16, sides=5)
+
+
+def outfit_v1():
+    red = mat("top_red", RED)
+    red_dark = mat("top_red_dark", "#C9282E")
+    nodes, edges = torso_nodes((0.205, 0.148), (0.218, 0.152), (0.228, 0.152), (0.19, 0.13), (0.088, 0.078), (0.088, 0.078, 0.066))
+    nodes.append(((0, 0.095, 1.445), (0.125, 0.07)))  # hood bunched behind the neck
+    edges.append((3, len(nodes) - 1))
+    top = skin_chain("Top_Hoodie", nodes, edges, red)
+    tb = bvh_of(top)
+    ring("Top_Hem", (0, 0, 0.875), 0.2, 0.024, red_dark, segs=24).scale = (1.03, 0.72, 1.0)
+    for s in (1, -1):
+        ring(f"Top_Cuff_{s}", (WRIST.x * s, 0, 1.0), 0.06, 0.012, red_dark,
+             rot=Vector((0, 0, 1)).rotation_difference(Vector((WRIST.x * s - ELBOW.x * s, 0, 1.0 - ELBOW.z))), segs=20)
+    pp, pn = on_front(tb, 0, 1.02, lift=0.003)
+    rbox("Top_Pocket", pp, (0.23, 0.008, 0.115), red_dark, rot=look_rot(pn), bevel=0.003)
+    for s in (1, -1):
+        a, _ = on_front(tb, 0.035 * s, 1.40, 0.008)
+        b, _ = on_front(tb, 0.04 * s, 1.27, 0.008)
+        tube_obj(f"Top_Cord_{s}", [a, (a + b) / 2, b], 0.0045, mat("cream", CREAM))
+    # cargo
+    ink = mat("bottom_ink", INK)
+    ink2 = mat("bottom_ink_soft", "#24242B")
+    legL, legR = legs("Bottom_Cargo", ink, (0.165, 0.118), (0.1, 0.105), (0.088, 0.09), (0.076, 0.078))
+    for s in (1, -1):
+        lb = bvh_of(legL if s > 0 else legR)
+        p, n = on_side(lb, s, 0.0, 0.62, 0.012)
+        rbox(f"Bottom_Pocket_{s}", p, (0.025, 0.11, 0.12), ink2, rot=look_rot(n), bevel=0.01)
+        # hanging straps with a buckle
+        sp, sn = on_front(lb, 0.145 * s, 0.83, 0.006)
+        rbox(f"Bottom_Strap_{s}", sp + Vector((0, 0, -0.1)), (0.016, 0.006, 0.22), ink2, rot=look_rot(sn), bevel=0.002)
+        rbox(f"Bottom_Buckle_{s}", sp + Vector((0, -0.006, -0.02)), (0.026, 0.008, 0.02), mat("metal", METAL), rot=look_rot(sn), bevel=0.002)
+    for s in (1, -1):
+        shoe("Shoes", s, ("shoe_white", "#F4F1EA"), ("cream", CREAM), ("top_red", RED), high=True)
+    # crossbody bag: strap from the left shoulder to the right hip
+    pts = []
+    for t in (0.0, 0.25, 0.5, 0.75, 1.0):
+        x = 0.13 - 0.3 * t
+        z = 1.44 - 0.42 * t
+        p, n = on_front(tb, x, z, 0.012)
+        pts.append(p)
+    tube_obj("Acc_BagStrap", pts, 0.009, ink, sides=4, flatten=0.4)
+    bp, bn = on_front(tb, -0.16, 0.99, 0.04)
+    rbox("Acc_Bag", bp, (0.17, 0.06, 0.12), ink, rot=look_rot(bn), bevel=0.018)
+    rbox("Acc_BagZip", bp + bn * 0.032 + Vector((0, 0, 0.035)), (0.13, 0.006, 0.008), red, rot=look_rot(bn), bevel=0)
+    chain_necklace(z=1.462, major=0.096)
+
+
+def outfit_v2():
+    black = mat("top_ink", INK)
+    cream = mat("cream", CREAM)
+    yellow = mat("yellow", YELLOW)
+    # graphic tee underneath
+    # subdiv 1 shrinks less than the bomber's subdiv 2: keep the tee clearly inside it
+    tnodes, tedges = torso_nodes((0.18, 0.12), (0.184, 0.122), (0.19, 0.124), (0.165, 0.105), (0.07, 0.066), (0.07, 0.066, 0.06), cuff_z=1.13)
+    tnodes[4] = ((0, 0.0, 1.425), (0.08, 0.07))
+    tee = skin_chain("Top_Tee", tnodes[:5], [(0, 1), (1, 2), (2, 3), (3, 4)], cream, subdiv=1)
+    teb = bvh_of(tee)
+    gp, gn = on_front(teb, 0, 1.2, 0.003)
+    ellipsoid("Top_TeeGraphic_Circle", gp + Vector((0.012, 0, 0.012)), (0.038, 0.003, 0.038), mat("top_red", RED), look_rot(gn), segs=(20, 8))
+    for k, dz in enumerate((0.03, 0.0, -0.03)):
+        rbox(f"Top_TeeGraphic_Bar_{k}", gp + gn * 0.002 + Vector((-0.004, 0, dz - 0.004)), (0.07 - 0.015 * k, 0.003, 0.011),
+             mat("top_ink_line", INK), rot=look_rot(gn), bevel=0)
+    # bomber, open front
+    nodes, edges = torso_nodes((0.21, 0.15), (0.222, 0.155), (0.232, 0.156), (0.195, 0.134), (0.09, 0.08), (0.086, 0.078, 0.064))
+    jacket = skin_chain("Top_Bomber", nodes, edges, black)
+    open_front(jacket, lambda z: 0.035 + 0.045 * max(0.0, min(1.0, (z - 0.9) / 0.35)), 0.84, 1.43)
+    ring("Top_Collar", (0, 0.004, 1.44), 0.088, 0.02, cream, rot=Matrix.Rotation(-0.25, 4, "X").to_quaternion(), segs=22)
+    ring("Top_CollarStripe", (0, 0.004, 1.435), 0.096, 0.0055, yellow, rot=Matrix.Rotation(-0.25, 4, "X").to_quaternion(), segs=22)
+    hem = ring("Top_Hem", (0, 0, 0.872), 0.205, 0.026, cream, segs=24)
+    hem.scale = (1.06, 0.76, 1.0)
+    for dz in (0.0,):
+        st = ring(f"Top_HemStripe_{dz}", (0, 0, 0.872 + dz), 0.226, 0.006, yellow, segs=24)
+        st.scale = (1.06, 0.76, 1.0)
+    for s in (1, -1):
+        axis = Vector((0, 0, 1)).rotation_difference(Vector((WRIST.x * s - ELBOW.x * s, 0, WRIST.z - ELBOW.z)))
+        ring(f"Top_Cuff_{s}", (WRIST.x * s, 0, 1.0), 0.06, 0.018, cream, rot=axis, segs=20)
+        ring(f"Top_CuffStripe_{s}", (WRIST.x * s * 0.985, 0, 1.012), 0.066, 0.005, yellow, rot=axis, segs=20)
+    # jogger
+    jog = mat("bottom_jogger", "#3A3A44")
+    legs("Bottom_Jogger", jog, (0.162, 0.116), (0.097, 0.1), (0.078, 0.08), (0.058, 0.06), ankle_z=0.15)
+    for s in (1, -1):
+        ring(f"Bottom_Cuff_{s}", (0.115 * s, 0, 0.14), 0.056, 0.016, mat("bottom_jogger_dark", "#2A2A32"), segs=20)
+        shoe("Shoes", s, ("cream", CREAM), ("cream", CREAM), ("top_ink", INK), high=False, chunky=True, sole_stripe=("yellow", YELLOW))
+    chain_necklace(z=1.47, major=0.075)
+    finger_ring()
+
+
+def outfit_v3():
+    hood_black = mat("top_ink", INK)
+    cyan = mat("top_cyan", CYAN)
+    cyan_dark = mat("top_cyan_dark", "#3E97A1")
+    ink = mat("bottom_ink", INK)
+    # black hoodie underneath (hood + hem visible)
+    hnodes, hedges = torso_nodes((0.2, 0.142), (0.205, 0.146), (0.21, 0.145), (0.18, 0.125), (0.085, 0.075), (0.08, 0.075, 0.06))
+    hnodes.append(((0, 0.1, 1.445), (0.128, 0.072)))
+    hedges.append((3, len(hnodes) - 1))
+    skin_chain("Top_Hoodie", hnodes, hedges, hood_black, subdiv=1)
+    # technical jacket, slightly open
+    nodes, edges = torso_nodes((0.222, 0.158), (0.228, 0.16), (0.238, 0.162), (0.2, 0.138), (0.095, 0.085), (0.09, 0.083, 0.07), cuff_z=1.0)
+    nodes[0] = ((0, 0, 0.92), nodes[0][1])
+    jacket = skin_chain("Top_TechJacket", nodes, edges, cyan)
+    jb = bvh_of(jacket)
+    zip_pts = [on_front(jb, 0.0, z, 0.003)[0] for z in (1.43, 1.3, 1.15, 1.0, 0.93)]
+    tube_obj("Top_Zip", zip_pts, 0.005, ink, sides=4)
+    for dz in (0.0, 0.022):
+        ring(f"Top_StandCollar_{dz}", (0, 0.006, 1.445 + dz), 0.096, 0.02, cyan_dark, segs=22)
+    hem = ring("Top_HoodieHem", (0, 0, 0.885), 0.205, 0.02, hood_black, segs=24)
+    hem.scale = (1.07, 0.76, 1.0)
+    for s in (1, -1):
+        axis = Vector((0, 0, 1)).rotation_difference(Vector((ELBOW.x * s - SHOULDER.x * s, 0, ELBOW.z - SHOULDER.z)))
+        ring(f"Top_SleeveBand_{s}", ((SHOULDER.x + ELBOW.x) / 2 * s, 0, (SHOULDER.z + ELBOW.z) / 2), 0.088, 0.01, ink, rot=axis, segs=20)
+        axis2 = Vector((0, 0, 1)).rotation_difference(Vector((WRIST.x * s - ELBOW.x * s, 0, WRIST.z - ELBOW.z)))
+        ring(f"Top_Cuff_{s}", (WRIST.x * s, 0, 1.0), 0.066, 0.014, ink, rot=axis2, segs=20)
+    # tapered technical pants with a cyan piping
+    legL, legR = legs("Bottom_Tech", ink, (0.162, 0.116), (0.096, 0.1), (0.075, 0.078), (0.06, 0.062), ankle_z=0.14)
+    for s in (1, -1):
+        lb = bvh_of(legL if s > 0 else legR)
+        pts = [on_side(lb, s, 0.0, z, 0.003)[0] for z in (0.86, 0.7, 0.55, 0.4, 0.25, 0.16)]
+        tube_obj(f"Bottom_Piping_{s}", pts, 0.0055, cyan, sides=4)
+        shoe("Shoes", s, ("shoe_black", "#1C1C22"), ("shoe_white", "#F4F1EA"), ("top_cyan", CYAN), high=False)
+    # headphones resting around the neck
+    hp = mat("acc_headphones", "#1C1C22")
+    ring("Acc_HeadphoneBand", (0, 0.03, 1.47), 0.112, 0.011, hp, rot=Matrix.Rotation(0.25, 4, "X").to_quaternion(), segs=22)
+    for s in (1, -1):
+        cup = ellipsoid(f"Acc_HeadphoneCup_{s}", Vector((0.1 * s, -0.035, 1.455)), (0.022, 0.04, 0.04), hp, segs=(14, 8))
+        cup.rotation_euler = (0, 0, -0.5 * s)
+        ellipsoid(f"Acc_HeadphoneAccent_{s}", Vector((0.123 * s, -0.045, 1.455)), (0.004, 0.026, 0.026), cyan, segs=(12, 6))
+    finger_ring()
+
+
+OUTFITS = {"v1": outfit_v1, "v2": outfit_v2, "v3": outfit_v3}
+
+# ---------------------------------------------------------------------------- build / export
+
+def tri_counts():
+    dg = bpy.context.evaluated_depsgraph_get()
+    counts = {}
+    for ob in bpy.context.scene.objects:
+        if ob.type != "MESH":
+            continue
+        me = ob.evaluated_get(dg).to_mesh()
+        counts[ob.name] = sum(len(p.vertices) - 2 for p in me.polygons)
+        ob.evaluated_get(dg).to_mesh_clear()
+    return counts
+
+
+def build_variant(key, out_dir, save_blend=False):
+    reset_scene()
+    head_bvh = build_head()
+    build_face(head_bvh)
+    build_neck_hands()
+    build_scalp()
+    lock_stats = build_locks(head_bvh)
+    OUTFITS[key]()
+    counts = tri_counts()
+    total = sum(counts.values())
+    locks = counts.get("Locks", 0)
+    os.makedirs(out_dir, exist_ok=True)
+    path = os.path.join(out_dir, f"gatta-{key}.glb")
+    bpy.ops.export_scene.gltf(filepath=path, export_format="GLB", export_apply=True, export_yup=True)
+    if save_blend:
+        bpy.ops.wm.save_as_mainfile(filepath=os.path.join(out_dir, f"gatta-{key}.blend"))
+    report = {"variant": key, "glb": path, "bytes": os.path.getsize(path), "triangles": total,
+              "lock_triangles": locks, "objects": len(counts), **lock_stats,
+              "top": sorted(counts.items(), key=lambda kv: -kv[1])[:10]}
+    print("AVATAR_REPORT " + json.dumps(report))
+    return report
+
+
+def main():
+    args = parse_args()
+    keys = ["v1", "v2", "v3"] if args.variant == "all" else [args.variant]
+    reports = [build_variant(k, args.out_dir, args.save_blend) for k in keys]
+    bad = [r for r in reports if r["triangles"] > 20000 or r["lock_triangles"] > 6000 or r["bytes"] > 3 * 1024 * 1024]
+    if bad:
+        print("AVATAR_BUDGET_FAIL " + json.dumps(bad))
+        sys.exit(1)
+
+
+main()

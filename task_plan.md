@@ -4,10 +4,10 @@
 A desktop browser 3D portfolio. It is an original anime/cel-shaded urban district, explored in third person by a code-generated avatar of Gatta. It has a GATTA STREETBALL court with a "5 SHOTS CHALLENGE" mini-game, animated React overlays for the portfolio content, a recruiter mode and a mobile fallback page. It targets ~60 FPS.
 
 ## Next Step
-Wait for Gatta's "go" for Phase 2 (avatar via Blender headless). First step: docs/art/avatar-style.md with create-game-assets.
+Gatta picks V1, V2 or V3. Then: armature + skinning in build_avatar.py, Idle/Walk/Run in place, lock secondary motion (per-vertex root→tip weight), export, runtime loader with crossfades + procedural fallback.
 
 ## Current Phase
-Phase 1 complete, waiting for Gatta's validation
+Phase 2: the 3 variants are done; WAITING for Gatta's choice before rig and animation
 
 ## Context change (2026-12-14)
 The GitHub repo `ronflex00/gatta-another-dimension` was empty, and no copy of the earlier code (sprints 3A–4C) exists on this machine. Gatta chose to **restart from zero**. The brief's Phases 1–5 are therefore shifted by one, and a new **Phase 1 — Socle** builds the foundation that the brief assumed already existed (controls, camera, intro, HUD, Esc menu, overlays, recruiter mode, mobile page).
@@ -37,7 +37,11 @@ The GitHub repo `ronflex00/gatta-another-dimension` was empty, and no copy of th
 - Notes: the real-GPU FPS was not measured (headless = software rendering). Pointer lock cannot be tested headless (the drag-to-look fallback works). `layout.ts` tests were written after the code (TDD gap, disclosed).
 
 ### Phase 2: Avatar (brief's Phase 1)
-- [ ] docs/art/avatar-style.md (create-game-assets): silhouette, ~7 heads, palette, parts list, 2 hoodie variants (red / black+red)
+- Direction change (Gatta, 2026-12-14): freeform locs (not an afro), 3 outfit variants, budget ≤20k tris (locks ≤6k).
+- [x] docs/art/avatar-style.md (create-game-assets)
+- [x] build_avatar.py generates V1/V2/V3 within budget (17.1k / 19.8k / 18.0k tris, locks 5.0k, GLB ~0.4 MB)
+- [x] Turnarounds rendered with the runtime look (toon + outline) and reviewed; fixed arches/spikes, feminine face, pelvis panel, floating collar, tee poking through
+- [ ] STOP: Gatta's choice
 - [ ] Generation script (Path A: `tools/blender/build_avatar.py` headless; Path B: `tools/avatar/*.ts` SkinnedMesh + code skeleton + distance weights, cached to GLB via GLTFExporter)
 - [ ] Toon material (3-step gradient map) + inverted-hull outline; blink
 - [ ] Clips exactly named: Idle, Walk, Run (+ BasketballIdle, Dribble, AimShot, Shoot, Celebrate, which can wait until Phase 5); in place, clean loops, origin at feet

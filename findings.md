@@ -1,0 +1,62 @@
+# Findings & Decisions
+
+## Requirements
+- Source brief: PROMPT_CLAUDE_CODE_GATTA.md (user upload, 2026-12-14). Its key rules are summarised here.
+- Desktop browser 3D portfolio, ~60 FPS on a decent PC; a simple fallback page on mobile.
+- Stack: React + Vite + TS strict, three + R3F + drei, Tailwind, GSAP, Zustand, Rapier, Vitest + Playwright.
+- Art direction "Urban Rebellion": cel-shaded anime 3D + explosive 2D UI, inspired by the energy of Persona-style UIs, but 100% original.
+- Palette: #111116 / #EF3E42 / #FFF4E6 / #F7C843 / #5BBEC8. Fonts: Barlow Condensed, Space Grotesk, IBM Plex Mono (self-hosted).
+- Avatar: young Black man, warm dark skin, short natural kinky hair / small afro (no dreads), anime face with blink, ~7 heads tall, hoodie (red or black+red), dark cargo pants, white+red sneakers, crossbody bag. ≤15k tris, ≤3 MB.
+- Clips: Idle, Walk, Run, BasketballIdle, Dribble, AimShot, Shoot, Celebrate.
+- Git: local commits only. No push, merge or deploy without explicit agreement. Do not touch the old Phaser portfolio.
+- Stop after each phase with the standard report.
+
+## Research Findings
+### Machine (2026-12-14)
+- Arch Linux, 16 threads, 14 GB RAM, AMD RX 7600-class dGPU + Radeon 680M iGPU.
+- Node v26.13.1, npm available.
+- **Blender 5.3.1 installed** (pacman, full system upgrade 2026-12-14). Headless smoke test OK: `blender -b --factory-startup -P script.py -- out.glb` exported a sphere + armature GLB (70 KB).
+- gltf-transform: not installed globally. Use `@gltf-transform/cli` 4.5.1 as a devDependency.
+- Playwright browsers already cached: chromium-1255, chromium_headless_shell-1255. Headless WebGL will probably use SwiftShader (software rendering), so FPS measured headless is NOT representative. Real FPS must be measured in a headed browser with the GPU.
+
+### Latest npm versions (npm view, 2026-12-14)
+| Package | Version |
+|---|---|
+| three | 0.187.0 |
+| @react-three/fiber | 9.8.2 (peer react >=19 <19.4) |
+| @react-three/drei | 10.7.9 |
+| @react-three/rapier | 2.2.0 (peer fiber ^9.0.4, three >=0.159) |
+| @react-three/postprocessing | 3.2.2 |
+| react | 19.3.1 (fits within fiber's <19.4) |
+| vite | 8.4.3 |
+| typescript | 7.0.2: check the tooling (vite plugins, typescript-eslint) at scaffold time; fall back to latest 6.x/5.x if something breaks |
+| tailwindcss | 4.3.5 |
+| gsap | 3.15.1 |
+| zustand | 5.1.0 |
+| vitest | 5.1.2 |
+| @playwright/test | 1.66.0 |
+
+### Skills
+- Gatta had downloaded the skills as `.skill` zip archives in `~/Téléchargements` (not installed). On 2026-12-14 I installed the 23 that the brief needs into `~/.claude/skills/`, and the session recognises them: brainstorming, design-system, executing-plans, finishing-a-development-branch, input-systems, level-design, performance-optimization, physics-tuning, procedural-gen, prototype-fast, requesting-code-review, save-systems, shader-programming, systematic-debugging, test-driven-development, threejs-gltf-loading, threejs-materials-lighting, threejs-scene-setup, ui-styling, ui-ux-pro-max, using-superpowers, verification-before-completion, writing-plans.
+- Already available beforehand: planning-with-files, router, create-game-assets, camera-systems, game-feel, game-ai, game-ui-ux, audio-design.
+- Not installed: the other-engine skills (Godot, Unity, Unreal, Roblox…) in the same folder, which this project does not need.
+- No React Three Fiber skill exists (a gap the router acknowledges); threejs-* gives the three.js r187 API, and the R3F specifics are verified against the installed package types.
+
+## Technical Decisions
+| Decision | Rationale |
+|----------|-----------|
+| 1 unit = 1 m; character ~1.75 m; ball Ø 0.24 m; rim height 3.05 m, rim inner Ø 0.45 m | Real proportions make the physics tuning credible |
+| Avatar faces +Z, origin at the feet | Standard glTF convention; the controller rotates the root |
+| Kinematic character controller (Rapier KCC) rather than a dynamic body | Predictable movement, slopes and steps, no jitter |
+| Fixed-step physics (Rapier default 1/60) plus an interpolated render | Smooth on 120/144 Hz screens |
+| Mobile detection = coarse pointer + small viewport → 2D fallback page, which reuses the recruiter-mode components | One content source, no 3D on mobile |
+| Recruiter mode lazy-loads nothing from three | Fast access; the 3D chunk is code-split |
+| Portfolio content in typed `src/content/` | Overlays and recruiter mode share the same data |
+
+## Issues Encountered
+| Issue | Resolution |
+|-------|------------|
+| Remote repo empty, previous sprints lost/never pushed | Restart from zero (Gatta's decision) |
+
+## Resources
+- Repo: https://github.com/ronflex00/gatta-another-dimension (empty at clone time)

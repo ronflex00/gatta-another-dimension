@@ -1,0 +1,99 @@
+import { act, render, screen, waitFor, within } from '@testing-library/react'
+import userEvent from '@testing-library/user-event'
+import { beforeEach, describe, expect, it, vi } from 'vitest'
+import App from '../App'
+import { useGameStore } from '../store/useGameStore'
+import type { DeviceEnv } from '../lib/device'
+
+// WebGL is not available in jsdom: the 3D world is replaced by a marker (unavoidable mock).
+vi.mock('../game/Game', () => ({ default: () => <div data-testid="world" /> }))
+
+const desktop: DeviceEnv = { search: '', coarsePointer: false, minSide: 900, webgl2: true }
+const phone: DeviceEnv = { search: '', coarsePointer: true, minSide: 390, webgl2: true }
+
+beforeEach(() => {
+  act(() => useGameStore.getState().toIntro())
+})
+
+describe('intro', () => {
+  it('offers exploring the district and recruiter mode', () => {
+    render(<App env={desktop} />)
+    expect(screen.getByRole('heading', { name: /gatta/i })).toBeInTheDocument()
+    expect(screen.getByRole('button', { name: /explorer/i })).toBeInTheDocument()
+    expect(screen.getByRole('button', { name: /mode recruteur/i })).toBeInTheDocument()
+  })
+
+  it('loads the 3D world when exploring', async () => {
+    render(<App env={desktop} />)
+    await userEvent.click(screen.getByRole('button', { name: /explorer/i }))
+    expect(await screen.findByTestId('world')).toBeInTheDocument()
+  })
+})
+
+describe('recruiter mode', () => {
+  it('gives direct access to every key section without loading the world', async () => {
+    render(<App env={desktop} />)
+    await userEvent.click(screen.getByRole('button', { name: /mode recruteur/i }))
+    const nav = screen.getByRole('navigation', { name: /sections/i })
+    for (const label of ['Présentation', 'Projets', 'Expériences', 'Compétences', 'CV & Contact']) {
+      expect(within(nav).getByRole('button', { name: label })).toBeInTheDocument()
+    }
+    expect(screen.queryByTestId('world')).not.toBeInTheDocument()
+  })
+
+  it('shows a section when its nav entry is chosen, with drafts flagged', async () => {
+    render(<App env={desktop} />)
+    await userEvent.click(screen.getByRole('button', { name: /mode recruteur/i }))
+    await userEvent.click(screen.getByRole('button', { name: 'Projets' }))
+    expect(screen.getByRole('heading', { name: 'RONFLEX' })).toBeInTheDocument()
+    expect(screen.getAllByText(/à confirmer/i).length).toBeGreaterThan(0)
+  })
+
+  it('opens directly from ?mode=recruteur', () => {
+    render(<App env={{ ...desktop, search: '?mode=recruteur' }} />)
+    expect(screen.getByRole('navigation', { name: /sections/i })).toBeInTheDocument()
+  })
+})
+
+describe('in the world', () => {
+  it('shows the interaction prompt for the nearby landmark', async () => {
+    render(<App env={desktop} />)
+    act(() => {
+      useGameStore.getState().start()
+      useGameStore.getState().setNearby('skills')
+    })
+    expect(await screen.findByText(/compétences/i)).toBeInTheDocument()
+    expect(screen.getByText('E')).toBeInTheDocument()
+  })
+
+  it('E opens the nearby section, Escape closes it', async () => {
+    render(<App env={desktop} />)
+    act(() => {
+      useGameStore.getState().start()
+      useGameStore.getState().setNearby('projects')
+    })
+    await userEvent.keyboard('e')
+    expect(await screen.findByRole('dialog', { name: /projets/i })).toBeInTheDocument()
+    await userEvent.keyboard('{Escape}')
+    await waitFor(() => expect(useGameStore.getState().phase).toBe('explore'))
+    await waitFor(() => expect(screen.queryByRole('dialog')).not.toBeInTheDocument())
+  })
+
+  it('Escape pauses and resumes', async () => {
+    render(<App env={desktop} />)
+    act(() => useGameStore.getState().start())
+    await userEvent.keyboard('{Escape}')
+    expect(await screen.findByRole('dialog', { name: /pause/i })).toBeInTheDocument()
+    await userEvent.keyboard('{Escape}')
+    await waitFor(() => expect(useGameStore.getState().phase).toBe('explore'))
+  })
+})
+
+describe('phone fallback', () => {
+  it('explains the 3D is for desktop and still shows the content', () => {
+    render(<App env={phone} />)
+    expect(screen.getByText(/version 3d/i)).toBeInTheDocument()
+    expect(screen.getByRole('navigation', { name: /sections/i })).toBeInTheDocument()
+    expect(screen.queryByRole('button', { name: /explorer/i })).not.toBeInTheDocument()
+  })
+})

@@ -1,0 +1,81 @@
+import { useFrame } from '@react-three/fiber'
+import { CapsuleCollider, RigidBody, useBeforePhysicsStep, useRapier, type RapierCollider, type RapierRigidBody } from '@react-three/rapier'
+import { useEffect, useMemo, useRef } from 'react'
+import type { Group } from 'three'
+import { useGameStore } from '../../store/useGameStore'
+import { ProceduralAvatar } from '../avatar/ProceduralAvatar'
+import { orbit } from '../camera/orbit'
+import { intentFromCodes, pressedKeys, type MoveIntent } from '../input/keymap'
+import { nearestZone, type Zone } from '../interaction/zones'
+import { GRAVITY, TURN_RATE, approachVelocity, dampAngle, desiredVelocity, facingYaw } from './movement'
+import { SPAWN, playerState } from './playerState'
+
+const IDLE: MoveIntent = { forward: 0, right: 0, run: false }
+const CAPSULE_HALF = 0.55
+const CAPSULE_RADIUS = 0.3
+
+export function Player({ zones }: { zones: readonly Zone[] }) {
+  const body = useRef<RapierRigidBody>(null)
+  const collider = useRef<RapierCollider>(null)
+  const visual = useRef<Group>(null)
+  const facing = useRef(Math.PI)
+  const { world } = useRapier()
+
+  const controller = useMemo(() => {
+    const c = world.createCharacterController(0.02)
+    c.enableAutostep(0.3, 0.2, true)
+    c.enableSnapToGround(0.3)
+    c.setMaxSlopeClimbAngle((50 * Math.PI) / 180)
+    return c
+  }, [world])
+  useEffect(() => () => world.removeCharacterController(controller), [world, controller])
+
+  // Simulation runs in the fixed physics step (frame-rate independent).
+  useBeforePhysicsStep((w) => {
+    const b = body.current
+    const col = collider.current
+    if (!b || !col) return
+    playerState.body = b
+    const dt = w.timestep
+    const playing = useGameStore.getState().phase === 'explore'
+    const intent = playing ? intentFromCodes(pressedKeys) : IDLE
+    playerState.velocity = approachVelocity(playerState.velocity, desiredVelocity(intent, orbit.yaw), dt)
+    playerState.verticalSpeed = playerState.grounded ? -1 : playerState.verticalSpeed - GRAVITY * dt
+
+    controller.computeColliderMovement(col, {
+      x: playerState.velocity.x * dt,
+      y: playerState.verticalSpeed * dt,
+      z: playerState.velocity.z * dt,
+    })
+    const m = controller.computedMovement()
+    playerState.grounded = controller.computedGrounded()
+    const p = b.translation()
+    if (p.y < -20) {
+      b.setTranslation({ x: SPAWN[0], y: SPAWN[1], z: SPAWN[2] }, true)
+      playerState.verticalSpeed = 0
+      return
+    }
+    b.setNextKinematicTranslation({ x: p.x + m.x, y: p.y + m.y, z: p.z + m.z })
+    playerState.speed = Math.hypot(m.x, m.z) / dt
+  })
+
+  // Render rate: read the interpolated transform, face the motion, detect nearby zones.
+  useFrame((_, dt) => {
+    const v = visual.current
+    if (!v) return
+    v.getWorldPosition(playerState.position)
+    const vel = playerState.velocity
+    if (Math.hypot(vel.x, vel.z) > 0.3) facing.current = dampAngle(facing.current, facingYaw(vel), TURN_RATE, dt)
+    v.rotation.y = facing.current
+    useGameStore.getState().setNearby(nearestZone(playerState.position.x, playerState.position.z, zones))
+  })
+
+  return (
+    <RigidBody ref={body} type="kinematicPosition" colliders={false} position={SPAWN} enabledRotations={[false, false, false]}>
+      <CapsuleCollider ref={collider} args={[CAPSULE_HALF, CAPSULE_RADIUS]} position={[0, CAPSULE_HALF + CAPSULE_RADIUS, 0]} />
+      <group ref={visual}>
+        <ProceduralAvatar />
+      </group>
+    </RigidBody>
+  )
+}

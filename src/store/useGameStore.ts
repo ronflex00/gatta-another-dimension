@@ -4,16 +4,16 @@ import type { InteractId } from '../game/interaction/zones'
 
 /**
  * App flow as explicit phases:
- * intro → explore ⇄ paused, explore ⇄ overlay. Recruiter mode is reachable from anywhere and
- * returns to the intro, or to a paused world.
+ * intro → explore ⇄ paused, explore ⇄ overlay, explore ⇄ minigame (5 SHOTS at the ball).
+ * Recruiter mode is reachable from anywhere and returns to the intro, or to a paused world.
  */
-export type Phase = 'intro' | 'explore' | 'paused' | 'overlay' | 'recruiter'
+export type Phase = 'intro' | 'explore' | 'paused' | 'overlay' | 'recruiter' | 'minigame'
 
 interface GameState {
   phase: Phase
   overlay: SectionId | null
   nearby: InteractId | null
-  /** Short HUD message (e.g. the ball before the mini-game exists). */
+  /** Short HUD message. */
   note: string | null
   /** The 3D world stays mounted from the first start until back-to-intro. */
   worldLoaded: boolean
@@ -27,8 +27,10 @@ interface GameState {
   exitRecruiter: () => void
   toIntro: () => void
   setNearby: (id: InteractId | null) => void
-  /** E key: open the nearby section, or react to the nearby object. */
+  /** E key: open the nearby section, or start the mini-game at the ball. */
   interact: () => void
+  /** Escape / "Retour en ville" in the mini-game. */
+  exitMinigame: () => void
   clearNote: () => void
 }
 
@@ -66,8 +68,11 @@ export const useGameStore = create<GameState>()((set, get) => ({
   interact: () => {
     const { phase, nearby } = get()
     if (phase !== 'explore' || !nearby) return
-    if (nearby === 'ball') set({ note: 'Mini-jeu 5 SHOTS : bientôt sur ce terrain' })
+    if (nearby === 'ball') set({ phase: 'minigame', note: null })
     else set({ phase: 'overlay', overlay: nearby, note: null })
+  },
+  exitMinigame: () => {
+    if (get().phase === 'minigame') set({ phase: 'explore' })
   },
   clearNote: () => set({ note: null }),
 }))

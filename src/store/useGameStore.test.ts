@@ -64,19 +64,32 @@ describe('game flow', () => {
     expect(calls).toBe(1)
   })
 
-  it('E on a section opens its overlay; E at the ball only shows a note (shooting comes in Phase 5)', () => {
+  it('E on a section opens its overlay; E at the ball starts the 5 SHOTS mini-game', () => {
     s().start()
     s().setNearby('ball')
     s().interact()
-    expect(s().phase).toBe('explore')
+    expect(s().phase).toBe('minigame')
     expect(s().overlay).toBeNull()
-    expect(s().note).toMatch(/5 SHOTS/)
-    s().clearNote()
-    expect(s().note).toBeNull()
+    s().exitMinigame()
+    expect(s().phase).toBe('explore')
     s().setNearby('projects')
     s().interact()
     expect(s().phase).toBe('overlay')
     expect(s().overlay).toBe('projects')
+  })
+
+  it('leaves the mini-game only from the mini-game, and never pauses it', () => {
+    s().start()
+    s().exitMinigame()
+    expect(s().phase).toBe('explore')
+    s().setNearby('ball')
+    s().interact()
+    s().pause()
+    expect(s().phase).toBe('minigame')
+    s().openRecruiter()
+    expect(s().phase).toBe('recruiter')
+    s().exitRecruiter()
+    expect(s().phase).toBe('paused')
   })
 
   it('does nothing on E when nothing is near', () => {

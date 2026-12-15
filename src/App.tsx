@@ -9,6 +9,7 @@ import { RecruiterView } from './ui/RecruiterView'
 import { SectionOverlay } from './ui/overlay/SectionOverlay'
 import { useGlobalKeys } from './ui/useGlobalKeys'
 import { LoadingScreen } from './ui/LoadingScreen'
+import { ShotsHud } from './ui/minigame/ShotsHud'
 
 // The 3D world is a separate chunk: recruiter mode and the phone page never download it.
 const Game = lazy(() => import('./game/Game'))
@@ -37,6 +38,7 @@ export default function App({ env }: { env?: DeviceEnv }) {
       )}
       {phase === 'intro' && <Intro />}
       {phase === 'explore' && <Hud />}
+      {phase === 'minigame' && <ShotsHud />}
       {phase === 'paused' && <PauseMenu />}
       {phase === 'overlay' && overlay && <SectionOverlay id={overlay} />}
       {phase === 'recruiter' && <RecruiterView />}

@@ -43,6 +43,34 @@ try {
       requestAnimationFrame(tick)
     }))) })
   }
+  // 5 SHOTS in active play (ball in the air), in high then low quality
+  const measure = () => page.evaluate(() => new Promise((res) => {
+    const r = window.__gatta.renderer
+    let frames = 0
+    const t0 = performance.now()
+    const tick = () => {
+      frames++
+      if (performance.now() - t0 < 2500) requestAnimationFrame(tick)
+      else res({ fps: Math.round(frames / ((performance.now() - t0) / 1000)), calls: r.info.render.calls, triangles: r.info.render.triangles, geometries: r.info.memory.geometries, textures: r.info.memory.textures })
+    }
+    requestAnimationFrame(tick)
+  }))
+  const ball = await page.evaluate(() => window.__gatta.zones.find((z) => z.id === 'ball'))
+  await page.evaluate(([x, z]) => window.__gatta.playerState.body.setTranslation({ x, y: 0.3, z }, true), [ball.x, ball.z])
+  await page.waitForTimeout(600)
+  await page.keyboard.press('KeyE')
+  for (const quality of ['high', 'low']) {
+    await page.evaluate((q) => window.__gatta.shots.settings.getState().setQualityMode(q), quality)
+    await page.waitForFunction(() => window.__gatta.shots.store.getState().game.step === 'ready', null, { timeout: 30000 })
+    await page.waitForTimeout(700)
+    await page.mouse.move(800, 380)
+    await page.mouse.down()
+    await page.waitForTimeout(780)
+    await page.mouse.up()
+    await page.waitForFunction(() => window.__gatta.shots.store.getState().game.step === 'flight')
+    rows.push({ view: `5shots-play-${quality}`, ...(await measure()) })
+  }
+  await page.evaluate(() => window.__gatta.shots.settings.getState().setQualityMode('auto'))
   console.log(JSON.stringify({ label, gpu, rows }, null, 1))
 } finally {
   await browser.close()

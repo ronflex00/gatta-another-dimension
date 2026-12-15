@@ -12,6 +12,8 @@ export const playerState = {
   /** Horizontal speed actually achieved after collisions, m/s. */
   speed: 0,
   body: null as RapierRigidBody | null,
+  /** When set (mini-game), the avatar faces this yaw instead of its motion. */
+  lockYaw: null as number | null,
 }
 
 export const SPAWN: [number, number, number] = [0, 0.2, 4]

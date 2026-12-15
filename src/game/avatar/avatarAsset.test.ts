@@ -7,6 +7,7 @@ import { GLTFLoader, type GLTF } from 'three/addons/loaders/GLTFLoader.js'
 import { MeshoptDecoder } from 'three/addons/libs/meshopt_decoder.module.js'
 import { beforeAll, describe, expect, it } from 'vitest'
 import { AVATAR } from './characterConfig'
+import { AVATAR_CLIPS, HAND_BONE, measureBallSocket } from './ballSocket'
 
 /** Contract between the Blender generator and the runtime, checked on the shipped file. */
 let gltf: GLTF
@@ -112,6 +113,42 @@ describe('avatar GLB', () => {
       mixer.uncacheRoot(gltf.scene)
       const measured = dist / time
       expect(Math.abs(measured - AVATAR.naturalSpeed[state]) / measured).toBeLessThan(0.1)
+    }
+  })
+
+  it('has the basketball clips with the durations of the exported timings', () => {
+    for (const name of ['BasketballIdle', 'Dribble', 'AimShot', 'Shoot', 'Celebrate'] as const) {
+      const clip = gltf.animations.find((c) => c.name === name)
+      expect(clip, name).toBeTruthy()
+      expect(clip!.duration).toBeCloseTo(AVATAR_CLIPS.clips[name].duration, 2)
+    }
+  })
+
+  const ballAt = (clipName: string, time: number) => {
+    const socket = measureBallSocket(gltf.scene, gltf.animations)
+    const mixer = new AnimationMixer(gltf.scene)
+    mixer.clipAction(gltf.animations.find((c) => c.name === clipName)!).play()
+    mixer.update(time)
+    gltf.scene.updateMatrixWorld(true)
+    const p = gltf.scene.getObjectByName(HAND_BONE)!.localToWorld(socket.clone())
+    const head = gltf.scene.getObjectByName('Head')!.getWorldPosition(new Vector3())
+    mixer.stopAllAction()
+    mixer.uncacheRoot(gltf.scene)
+    return { p, head }
+  }
+
+  it('carries the ball in the right hand to the exported release point at the release time', () => {
+    const { p } = ballAt('Shoot', AVATAR_CLIPS.shootRelease)
+    expect(p.distanceTo(new Vector3().fromArray(AVATAR_CLIPS.releaseBall))).toBeLessThan(0.03)
+    const top = ballAt('Dribble', 0).p
+    expect(top.distanceTo(new Vector3().fromArray(AVATAR_CLIPS.dribble.ballAtTop))).toBeLessThan(0.03)
+  })
+
+  it('never pushes the held ball into the head while aiming and shooting', () => {
+    for (const [clip, t] of [['AimShot', 0], ['AimShot', 0.6], ['Shoot', 0.1], ['Shoot', 0.2], ['Shoot', 0.3], ['Shoot', AVATAR_CLIPS.shootRelease]] as const) {
+      const { p, head } = ballAt(clip, t)
+      // head bone sits at the jaw; the skull is ~0.13 m around a point 0.1 m above it
+      expect(p.distanceTo(head.add(new Vector3(0, 0.1, 0))), `${clip}@${t}`).toBeGreaterThan(0.12 + 0.13)
     }
   })
 })

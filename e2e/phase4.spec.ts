@@ -1,4 +1,7 @@
 import { expect, test, type Page } from '@playwright/test'
+import { pinQuality } from './pinQuality'
+
+pinQuality()
 
 const SHOTS = 'docs/screenshots/phase-4'
 
@@ -21,7 +24,7 @@ async function enterWorld(page: Page) {
   }, null, { timeout: 45_000 })
 }
 
-test('phase 4: lit half-court, ball prompt (no shooting yet), swaying net, no console error', async ({ page }) => {
+test('phase 4: lit half-court, ball prompt, swaying net, no console error', async ({ page }) => {
   const errors: string[] = []
   page.on('pageerror', (e) => errors.push(e.message))
   page.on('console', (m) => { if (m.type() === 'error') errors.push(m.text()) })
@@ -41,11 +44,12 @@ test('phase 4: lit half-court, ball prompt (no shooting yet), swaying net, no co
   await expect(page.getByRole('status').filter({ hasText: /ballon/i })).toBeVisible({ timeout: 5000 })
   await page.screenshot({ path: `${SHOTS}/e2e-ball-prompt.png` })
 
-  // E: a note, no overlay, still exploring (shooting arrives in Phase 5)
+  // E starts the 5 SHOTS mini-game (Phase 5, covered by phase5.spec); Escape comes back
   await page.keyboard.press('KeyE')
-  await expect(page.getByRole('status').filter({ hasText: /5 SHOTS : bientôt/ })).toBeVisible()
+  await expect(page.getByText(/échap pour quitter/i)).toBeVisible()
+  await page.keyboard.press('Escape')
+  await expect(page.getByRole('status').filter({ hasText: /ballon/i })).toBeVisible({ timeout: 5000 })
   await expect(page.getByRole('dialog')).toHaveCount(0)
-  await page.screenshot({ path: `${SHOTS}/e2e-ball-note.png` })
 
   // the net sways: two captures of the hoop, avatar hidden, differ there
   await page.evaluate(() => {

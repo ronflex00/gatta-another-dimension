@@ -79,7 +79,7 @@ export function courtLines(): Line[] {
 }
 
 const LINE_W = 0.05
-const FLOOR_TOP = 0.026
+export const FLOOR_TOP = 0.026
 const PAINT_TOP = 0.03
 const LINE_TOP = 0.036
 const slab = (tag: string, color: string, r: Rect, top: number, thick = 0.02): Part => ({
@@ -195,3 +195,9 @@ float netSway(float d, float t, float amp) {
   return amp * d * (0.7 * sin(2.1 * t + d * 2.0) + 0.3 * sin(3.7 * t + 1.0));
 }
 `
+
+/** Envelope (0..1) of the net's reaction `age` seconds after a ball went through it. */
+export function netKick(age: number): number {
+  if (!(age >= 0) || !Number.isFinite(age)) return 0
+  return Math.min(1, age / 0.04) * Math.exp(-age * 3.2)
+}

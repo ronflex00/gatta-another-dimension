@@ -3,7 +3,7 @@ import { allBlockers } from './blockers'
 import { COURT_AREA } from './courtLot'
 import {
   BALL, BALL_RACK, COURT, FLOODLIGHTS, HOOP, KEY, THREE_PT, ballSeamDistance, courtBlockers, courtLines, courtSurfaceParts,
-  hoopParts, netSway,
+  hoopParts, netKick, netSway,
 } from './court'
 import { CAPSULE_RADIUS, COURT_GATE, SPAWN_XZ, zones } from './district'
 import { npcBlockers } from './life'
@@ -135,5 +135,15 @@ describe('hoop, ball and floodlights', () => {
       expect(netSway(0, t, 0.05)).toBeCloseTo(0)
       for (let d = 0; d <= 1; d += 0.25) expect(Math.abs(netSway(d, t, 0.05))).toBeLessThanOrEqual(0.05 + 1e-9)
     }
+  })
+})
+
+describe('net reaction to a basket', () => {
+  it('is still before the kick, jumps right after, and settles within ~1.5 s', () => {
+    expect(netKick(-1)).toBe(0)
+    expect(netKick(Infinity)).toBe(0)
+    expect(netKick(0.05)).toBeGreaterThan(0.6)
+    expect(netKick(1.5)).toBeLessThan(0.02)
+    expect(netKick(0.05)).toBeGreaterThan(netKick(0.5))
   })
 })

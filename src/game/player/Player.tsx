@@ -75,7 +75,8 @@ export function Player({ zones }: { zones: readonly Zone[] }) {
     if (!v) return
     v.getWorldPosition(playerState.position)
     const vel = playerState.velocity
-    if (Math.hypot(vel.x, vel.z) > 0.3) facing.current = dampAngle(facing.current, facingYaw(vel), TURN_RATE, dt)
+    if (playerState.lockYaw !== null) facing.current = playerState.lockYaw
+    else if (Math.hypot(vel.x, vel.z) > 0.3) facing.current = dampAngle(facing.current, facingYaw(vel), TURN_RATE, dt)
     v.rotation.y = facing.current
     useGameStore.getState().setNearby(nearestZone(playerState.position.x, playerState.position.z, zones))
   })

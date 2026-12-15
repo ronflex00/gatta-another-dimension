@@ -1,0 +1,57 @@
+{
+  "fps": 30,
+  "clips": {
+    "Idle": {
+      "duration": 3.0,
+      "loop": true
+    },
+    "Walk": {
+      "duration": 0.76,
+      "loop": true
+    },
+    "Run": {
+      "duration": 0.64,
+      "loop": true
+    },
+    "BasketballIdle": {
+      "duration": 2.0,
+      "loop": true
+    },
+    "Dribble": {
+      "duration": 0.6,
+      "loop": true
+    },
+    "AimShot": {
+      "duration": 1.2,
+      "loop": true
+    },
+    "Shoot": {
+      "duration": 1.0,
+      "loop": false
+    },
+    "Celebrate": {
+      "duration": 1.6,
+      "loop": false
+    }
+  },
+  "shootRelease": 0.4,
+  "dribble": {
+    "letGo": 0.2,
+    "floor": 0.55,
+    "ballAtTop": [
+      -0.3028,
+      0.8976,
+      0.3269
+    ]
+  },
+  "aimBall": [
+    -0.1375,
+    1.7888,
+    0.3665
+  ],
+  "releaseBall": [
+    -0.1602,
+    1.9672,
+    0.3408
+  ]
+}

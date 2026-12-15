@@ -1,5 +1,8 @@
 import { expect, test, type Page } from '@playwright/test'
 import { sections } from '../src/data/portfolio'
+import { pinQuality } from './pinQuality'
+
+pinQuality()
 
 const SHOTS = 'docs/screenshots/phase-3'
 

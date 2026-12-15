@@ -1,8 +1,14 @@
-import { Canvas, useThree } from '@react-three/fiber'
+import { Canvas, useFrame, useThree } from '@react-three/fiber'
 import { Physics } from '@react-three/rapier'
-import { Suspense, useEffect } from 'react'
+import { Suspense, useEffect, useRef } from 'react'
+import { useGameStore } from '../store/useGameStore'
+import { useSettings } from '../store/useSettings'
 import { preloadAvatar } from './avatar/GltfAvatar'
 import { CameraRig } from './camera/CameraRig'
+import { FiveShots } from './minigame/FiveShots'
+import { avatarLink, shotCamera, shotRuntime } from './minigame/runtime'
+import { useShots } from './minigame/useShots'
+import { FpsWatch } from './render/quality'
 import { orbit } from './camera/orbit'
 import { useMouseLook } from './camera/useMouseLook'
 import { Player } from './player/Player'
@@ -19,8 +25,21 @@ function DebugHandle() {
   const { gl, scene, camera } = useThree()
   useEffect(() => {
     if (!new URLSearchParams(window.location.search).has('debug')) return
-    Object.assign(window, { __gatta: { renderer: gl, scene, camera, playerState, orbit, zones } })
+    Object.assign(window, { __gatta: { renderer: gl, scene, camera, playerState, orbit, zones, shots: { runtime: shotRuntime, avatar: avatarLink, camera: shotCamera, store: useShots, settings: useSettings } } })
   }, [gl, scene, camera])
+  return null
+}
+
+/** Auto quality: drops to low once if the frame rate stays under ~50 fps while playing. */
+function QualityWatch() {
+  const watch = useRef(new FpsWatch())
+  useFrame((_, dt) => {
+    const st = useSettings.getState()
+    if (st.qualityMode !== 'auto' || st.autoLow) return
+    const phase = useGameStore.getState().phase
+    if (phase !== 'explore' && phase !== 'minigame') return
+    if (watch.current.push(dt)) st.setAutoLow()
+  })
   return null
 }
 
@@ -33,10 +52,12 @@ function Scene() {
         <Physics timeStep={1 / 60} interpolate updatePriority={-50}>
           <City />
           <Player zones={zones} />
+          <FiveShots />
           <CameraRig />
         </Physics>
       </Suspense>
       <DebugHandle />
+      <QualityWatch />
     </>
   )
 }

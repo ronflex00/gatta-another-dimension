@@ -3,13 +3,15 @@
  * /avatar-preview.html?variant=v1&view=sheet|front|threequarter|side|back|face
  * Rigged file: &src=/models/gatta-avatar.glb&clip=Walk&t=0.25 (t = fraction of the clip)
  * Glasses: &glasses=clear|sun|none (default clear, like the game)
+ * Ball: &ball=1 shows the ball on the right-hand socket (Dribble / AimShot / Shoot before the release)
  */
 import {
   AnimationClip, AnimationMixer, CircleGeometry, Color, DirectionalLight, HemisphereLight, Mesh, MeshToonMaterial,
-  PerspectiveCamera, Scene, Vector3, WebGLRenderer,
+  PerspectiveCamera, Scene, SphereGeometry, Vector3, WebGLRenderer,
 } from 'three'
 import { GLTFLoader } from 'three/addons/loaders/GLTFLoader.js'
 import { MeshoptDecoder } from 'three/addons/libs/meshopt_decoder.module.js'
+import { AVATAR_CLIPS, HAND_BONE, dribbleBallY, measureBallSocket } from '../game/avatar/ballSocket'
 import { applyGlasses, type GlassesStyle } from '../game/avatar/glasses'
 import { toonify } from '../game/avatar/toonify'
 import { toonRamp } from '../game/render/toon'
@@ -22,11 +24,14 @@ const clipName = params.get('clip')
 const clipT = Number(params.get('t') ?? '0')
 const blink = params.get('blink')
 const glasses = (params.get('glasses') ?? 'clear') as GlassesStyle
+const showBall = params.get('ball') === '1'
 
 const VIEWS: Record<string, { yaw: number; target: number; dist: number }> = {
   front: { yaw: 0, target: 0.95, dist: 6.4 },
   threequarter: { yaw: Math.PI / 4, target: 0.95, dist: 6.4 },
   side: { yaw: Math.PI / 2, target: 0.95, dist: 6.4 },
+  rside: { yaw: -Math.PI / 2, target: 0.95, dist: 6.4 },
+  rthreequarter: { yaw: -Math.PI / 4, target: 0.95, dist: 6.4 },
   back: { yaw: Math.PI, target: 0.95, dist: 6.4 },
   face: { yaw: 0.25, target: 1.6, dist: 1.5 },
   facefront: { yaw: 0, target: 1.6, dist: 1.5 },
@@ -66,12 +71,23 @@ new GLTFLoader().setMeshoptDecoder(MeshoptDecoder).load(src, (gltf) => {
   toonify(gltf.scene)
   applyGlasses(gltf.scene, glasses)
   const clips = gltf.animations.map((c) => c.name)
+  const socket = showBall ? measureBallSocket(gltf.scene, gltf.animations) : null
   if (clipName) {
     const clip = AnimationClip.findByName(gltf.animations, clipName)
     if (!clip) throw new Error(`clip ${clipName} not in [${clips.join(', ')}]`)
     const mixer = new AnimationMixer(gltf.scene)
     mixer.clipAction(clip).play()
     mixer.update(clip.duration * clipT)
+  }
+  const held = clipName === 'Dribble' || clipName === 'AimShot' || (clipName === 'Shoot' && clipT * AVATAR_CLIPS.clips.Shoot.duration <= AVATAR_CLIPS.shootRelease)
+  if (socket && held) {
+    gltf.scene.updateMatrixWorld(true)
+    const p = gltf.scene.getObjectByName(HAND_BONE)!.localToWorld(socket.clone())
+    if (clipName === 'Dribble') p.y = dribbleBallY(clipT, p.y, AVATAR_CLIPS.dribble.ballAtTop[1]!)
+    const ball = new Mesh(new SphereGeometry(0.12, 24, 16), new MeshToonMaterial({ color: '#e0702a', gradientMap: toonRamp }))
+    ball.position.copy(p)
+    ball.castShadow = true
+    scene.add(ball)
   }
   if (blink) for (const n of ['Eye_L', 'Eye_R']) { const e = gltf.scene.getObjectByName(n); if (e) e.scale.y = Number(blink) }
   gltf.scene.traverse((o) => {

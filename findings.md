@@ -106,3 +106,68 @@ Same tool and machine. New `court` view: standing at the gate, looking at the ho
 - Draw calls: the floor, lines, hoop and rack are merged into the city layers (0 extra); rim +1, net +1, ball +2 (body and outline). Highest seen: 96 (budget < 150).
 - The four floodlights are real `SpotLight`s (no shadows). Lights in three.js cost per pixel on every lit material, not draw calls: on a weak integrated GPU this is the first thing to measure. A cheaper fallback, if needed, is to keep one or two spots and the baked light pools.
 - Ball seams: two great circles and two small circles of 55° around ±x (like a real ball, the curved seams cross only the equator seam). The seam distance function is shared by the texture and the tests.
+
+## Phase 5: 5 SHOTS CHALLENGE (2026-12-15)
+
+### Physics: Rapier for the player, a small integrator for the ball
+- @react-three/rapier 2.2.0 is compatible (peer deps fiber ^9, react ^19, three ≥ 0.159; rapier3d-compat 0.19.2) and keeps driving the player capsule and the world colliders.
+- The ball uses its own fixed-step integrator (`src/game/minigame/ballPhysics.ts`): semi-implicit Euler at DT = 1/240 s, g = 9.81 m/s², light air drag 0.02.
+- Why not a Rapier rigid body for the ball:
+  1. Rapier has no torus primitive. The rim would have to be a ring of small spheres or a trimesh, both of which give bumpy deflections on the rim.
+  2. The integrator is analytic: sphere vs exact torus (tube 0.011 m), sphere vs boxes (backboard, pole, arm), sphere vs plane (floor). The same code runs in Vitest without WASM, and the same input always gives the same path (a determinism test covers this).
+  3. The shot model uses that same integrator to find the exact speed of a perfect shot by bisection, so the game and its tests agree.
+- Restitution: floor 0.78 (a 2 m drop bounces back up to 0.9–1.3 m), rim 0.55, backboard 0.62, post 0.4.
+- Friction: floor 0.18, rim 0.25. Under 0.35 m/s of normal speed a contact stops bouncing. The ball sleeps below 0.06 m/s for 0.35 s: no jitter at rest (tested).
+- Basket sensor (`BasketDetector`):
+  - armed when the ball's centre crosses the rim plane downward inside the ring;
+  - counted once when it then goes below rimY − r;
+  - a ball coming from below never counts.
+  - Tests cover: swish, rim-in, ball coming up from below, and a ball that touches the rim and falls outside.
+
+### Shot model and difficulty (`src/game/minigame/shot.ts`)
+- Each spot has a launch angle computed for a 45° entry into the hoop. The speed of the perfect shot is found by bisection with the integrator (cached per spot).
+- Gauge: ping-pong over `chargeTime` = 1.0 s. Perfect zone 0.70–0.86 (centre 0.78), drawn in gold on the gauge.
+- Outside the perfect zone the speed changes by `spread` 0.5 per unit of gauge.
+- **Assist** (`SHOT.assist` = 0.35): removes 35 % of the speed error and of the aim error. Aim errors under `aimSnap` (1.2°) are cancelled. The aim is capped at ±12°. Raise `assist` for an easier game, lower it for a harder one; 0 = raw, 1 = every shot perfect.
+- Difficulty sweep (60 rounds of 5 shots, seed 7, simulated players):
+
+  | Player | Timing σ | Aim σ | Average out of 5 |
+  |---|---|---|---|
+  | precise | small | small | ≈ 4.97 |
+  | average | 0.12 s | 2.5° | ≈ 2.2 |
+  | weak | larger | larger | ≈ 1.3 |
+
+  The brief's target (an average player makes about 2–3 out of 5) is asserted by `shot.test.ts`.
+- Spots: 2 next to the key (Raquette gauche / droite), free throw, wing, 1 behind the 3-point arc.
+  - Baskets are worth 2 points, the long shot 3 (it was simple: `pts` per spot). Maximum 11.
+
+### Animation clips and the ball
+- New clips in `build_avatar.py`, keyed every frame, in place, same rig: BasketballIdle, Dribble, AimShot, Shoot, Celebrate.
+  - The arms use a two-bone IK that also places the palm; the ankles stay planted.
+- The script writes `src/game/avatar/avatarClips.json`, in glTF axes:
+  - `shootRelease` = 0.4 s: the ball leaves the hand at that clip time;
+  - the ball socket at AimShot and at the release;
+  - the dribble timings (letGo 0.2, floor 0.55).
+- The game reads that JSON instead of hard-coding the times. `avatarAsset.test.ts` checks the real GLB against the JSON: the socket at 0.4 s is within 3 cm of `releaseBall`, and the ball stays ≥ 0.25 m from the skull.
+- At runtime the ball follows the `Hand_R` bone plus the measured socket. In flight it switches to the integrator.
+
+### Quality and audio
+- `src/game/render/quality.ts`: auto / high / low.
+  - Low keeps 2 floodlights (opposite corners), a 1024 shadow map instead of 2048, and the light intensity ×1.5.
+  - Auto switches to low once, after more than 3 s under 50 fps (2 s warm-up).
+- Known cost: going to low hides two `SpotLight`s, which changes the light count and recompiles every lit material once. On a CPU renderer that freezes for 0.5–2 s; on a real GPU it is a short hitch, once.
+  - The e2e specs therefore pin the quality (`e2e/pinQuality.ts`); otherwise phase2 failed when the switch happened mid-test.
+- Audio: there was no audio bus yet, so a minimal one was added (`src/audio/bus.ts`: lazy AudioContext, master gain for mute, sfx gain).
+  - Every sound is synthesized in WebAudio (`sfx.ts`): bounce, board, rim, net, a short crowd. No samples.
+  - M toggles mute; the choice is saved.
+
+### Phase 5 performance (measured 2026-12-15, `node tools/measure-perf.mjs`, RX 7600S, ANGLE Vulkan)
+| View | Run 1 | Run 2 |
+|------|-------|-------|
+| spawn | 1280 fps · 96 calls · 186,892 tris | 1232 fps · 96 calls |
+| spawn-wide | 1225 fps · 88 calls | 1168 fps · 88 calls |
+| court | 1143 fps · 85 calls | 1139 fps · 85 calls |
+| 5 SHOTS, ball in flight, high | 1138 fps · 79 calls · 170,144 tris | 1131 fps · 79 calls |
+| 5 SHOTS, ball in flight, low | 1282 fps · 80 calls | 1295 fps · 80 calls |
+- Low quality does not change the draw calls (lights cost per pixel, not calls). It gains ~13 % fps here, mostly from the two hidden spot lights and the smaller shadow map.
+- In the Playwright browser (swiftshader, CPU) the same scene runs at ~6 fps: that number only shows that the CPU fallback works.

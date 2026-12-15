@@ -4,10 +4,10 @@
 A desktop browser 3D portfolio. It is an original anime/cel-shaded urban district, explored in third person by a code-generated avatar of Gatta. It has a GATTA STREETBALL court with a "5 SHOTS CHALLENGE" mini-game, animated React overlays for the portfolio content, a recruiter mode and a mobile fallback page. It targets ~60 FPS.
 
 ## Next Step
-Phase 3 in progress: layout data + reachability tests first, then building kit, ground, signs/art, props, lighting, life.
+Phase 5 done and committed locally. Wait for Gatta's review before Phase 6 (UI, audio, polish). No push.
 
 ## Current Phase
-Phase 4 done (2026-12-15): STOP, waiting for Gatta's review before Phase 5
+Phase 5 done (2026-12-15): STOP, waiting for Gatta's review before Phase 6
 
 ## Context change (2026-12-14)
 The GitHub repo `ronflex00/gatta-another-dimension` was empty, and no copy of the earlier code (sprints 3A–4C) exists on this machine. Gatta chose to **restart from zero**. The brief's Phases 1–5 are therefore shifted by one, and a new **Phase 1 — Socle** builds the foundation that the brief assumed already existed (controls, camera, intro, HUD, Esc menu, overlays, recruiter mode, mobile page).
@@ -87,14 +87,16 @@ Rendering plan: static geometry merged into ONE vertex-coloured toon mesh (+ lit
 - **Status:** complete
 
 ### Phase 5: Mini-game "5 SHOTS CHALLENGE" (brief's Phase 4)
-- [ ] Enter with E → GSAP 2D transition → dedicated shooting camera; avatar in BasketballIdle/Dribble
-- [ ] Hold to charge (HUD gauge), mouse aim, release → AimShot/Shoot
-- [ ] Rapier physics: ground, backboard, rim ring of small sphere colliders, restitution/damping tuned (physics-tuning, or an equivalent if that skill is missing)
-- [ ] Top→bottom sensor under the rim, no double counting
-- [ ] 5 shots × 2 pts, results screen, replay / back to town, best score in localStorage (versioned key)
-- [ ] Juice: "SWISH! +2", short hit-stop / light shake, Celebrate, net reaction, SFX
-- [ ] Tests: scoring, anti double count, 5-shot cycle, replay, exit; Playwright enter/exit
-- **Status:** pending
+- [x] Blender clips BasketballIdle, Dribble, AimShot, Shoot, Celebrate (in place, same rig); ball on the Hand_R socket, release at 0.4 s from avatarClips.json
+- [x] Enter with E → GSAP « 5 SHOTS CHALLENGE » → dedicated shooting camera; « Échap pour quitter » always visible; Escape restores camera, controls, ball on its rack
+- [x] 5 spots (2 key, free throw, wing, 1 behind the arc worth 3); mouse aim, hold/release gauge with a perfect zone, light assist (SHOT.assist)
+- [x] Physics: Rapier kept for the player; the ball uses a home-made 240 Hz integrator with an exact torus rim (Rapier has no torus); see findings.md
+- [x] Top→bottom sensor, no double count, no false positive (tests)
+- [x] HUD, result screen, best score in localStorage (gatta.5shots.v1), Rejouer / Retour en ville
+- [x] Juice: SWISH! / Panier / Raté, net kick, shake + hit-stop on a swish, Celebrate, synthesized SFX on a new audio bus (M = mute)
+- [x] Quality auto/high/low (low = 2 floodlights, 1024 shadows; auto → low under 50 fps)
+- [x] Unit tests, Playwright (enter, 5 shots, result, replay, Escape, back in town, low quality), measures, captures, local commit
+- **Status:** complete
 
 ### Phase 6: UI, audio, polish, final perf (brief's Phase 5)
 - [ ] Centralised design system tokens; harmonise intro/HUD/pause/overlays/recruiter mode; WCAG AA, full keyboard navigation
@@ -109,6 +111,8 @@ Rendering plan: static geometry merged into ONE vertex-coloured toon mesh (+ lit
 | Restart from zero (Gatta, 2026-12-14) | Remote repo empty, no local copy |
 | Insert Phase 1 "Socle" and shift the brief's phases by +1 | The brief assumed controls/UI/overlays already existed |
 | Rapier via @react-three/rapier 2.2 | Peer deps: react ^19, three ≥0.159, fiber ^9.0.4, so compatible |
+| Ball physics: home-made fixed-step integrator, not Rapier (Phase 5) | No torus collider in Rapier; exact rim, deterministic, testable in Node, shared with the shot model |
+| Three-point shot worth 3 | Simple (a `pts` per spot); max score 11 |
 | Keyboard mapping by `KeyboardEvent.code` | ZQSD on AZERTY = WASD codes; one mapping covers both layouts plus arrows |
 | Avatar path A: Blender headless (bpy scripts in tools/blender/) | Blender 5.3.1 installed and smoke-tested 2026-12-14 |
 
@@ -119,6 +123,7 @@ Rendering plan: static geometry merged into ONE vertex-coloured toon mesh (+ lit
 | manualChunks made index statically import the 3D chunk | Removed manualChunks; Vite splits the lazy Game chunk correctly |
 | Playwright 1.66 needs chromium-1259 | `npx playwright install chromium` (user cache) |
 | Camera slid across the level after a teleport | followFactor hard-cut beyond 4 m (test first) |
+| phase2 e2e failed after Phase 5: auto quality went low mid-test in swiftshader and recompiled the lit materials | e2e specs pin the quality (e2e/pinQuality.ts); low path tested on its own |
 
 ## Later (noted 2026-12-15, NOT to do now)
 - A bike to ride around the district: get on/off with E, riding controls, adapted camera.

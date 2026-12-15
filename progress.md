@@ -116,3 +116,19 @@
 | npx playwright test | all pass | 7/7 (workers: 1) | ✔ |
 | measure-perf (real GPU) | < 150 calls | max 96 calls; 703–1076 fps depending on view and run | ✔ |
 | feel / FPS in `npm run dev` on Gatta's side | — | NOT CHECKED BY ME | ⚠ |
+
+## Session: 2026-12-15 (Phase 5, 5 SHOTS CHALLENGE)
+- Clips: BasketballIdle, Dribble, AimShot, Shoot, Celebrate in build_avatar.py (palm-frame IK, planted ankles); avatarClips.json with the release time (0.4 s) and the ball sockets. Renders with the ball in docs/screenshots/phase-5/clips/ (contact-sheet.png), checked: the ball is in the hand, it is hidden after the release, and the locks and glasses don't clip.
+- Game: minigame/ (ballPhysics, shot, fiveShots reducer, runtime, FiveShots.tsx), ui/minigame/ShotsHud.tsx, store phase 'minigame', CameraRig shot mode, quality settings, audio bus + synthesized SFX.
+- In-game run (tools/play-5shots.mjs, dev server): 4/5 baskets, 9 pts, « Nouveau record ! », Escape → ball on its rack, normal camera. Captures in docs/screenshots/phase-5/play-*.png, checked.
+- Found during the final run: phase2 e2e failed because the auto quality switched to low mid-test (swiftshader ~6 fps) and recompiled the lit materials (programs 27 → 41, frames up to 2 s). Fixed in the tests by pinning the quality; a new e2e checks the low quality (2 floodlights, 1024 shadows) and was checked to fail when forced to high.
+
+### Test Results (fresh run 2026-12-15)
+| Test | Expected | Actual | Status |
+|------|----------|--------|--------|
+| npm run typecheck | exit 0 | exit 0 | ✔ |
+| npx vitest run | all pass | 351/351, 40 files | ✔ |
+| npm run build | exit 0 | exit 0; Game chunk 1,051 kB gz (lazy) | ✔ |
+| npx playwright test | all pass | 9/9 | ✔ |
+| measure-perf (RX 7600S, Vulkan) | < 150 calls | max 96 (spawn); 5 SHOTS in play: 79 calls high / 80 low; 1131–1295 fps | ✔ |
+| game feel / difficulty in a real hand | — | NOT CHECKED BY ME (simulated players only) | ⚠ |

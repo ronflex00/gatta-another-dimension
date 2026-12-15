@@ -1,7 +1,9 @@
 import { useFrame } from '@react-three/fiber'
 import { useEffect, useMemo, useRef } from 'react'
 import { BackSide, Color, ShaderMaterial, Vector3, type DirectionalLight, type Object3D } from 'three'
+import { useSettings } from '../../store/useSettings'
 import { playerState } from '../player/playerState'
+import { QUALITY } from '../render/quality'
 
 /** Dusk palette ("crépuscule urbain"): violet zenith, peach horizon, warm low sun. */
 export const DUSK = {
@@ -22,9 +24,20 @@ const SHADOW_HALF = 30
 function Sun() {
   const light = useRef<DirectionalLight>(null)
   const target = useRef<Object3D>(null)
+  const quality = useSettings((st) => st.quality())
   useEffect(() => {
     if (light.current && target.current) light.current.target = target.current
   }, [])
+  // Low quality: a smaller shadow map (the old one is dropped, three re-creates it at the new size).
+  useEffect(() => {
+    const l = light.current
+    if (!l) return
+    const size = QUALITY[quality].shadowMap
+    if (l.shadow.mapSize.x === size) return
+    l.shadow.mapSize.set(size, size)
+    l.shadow.map?.dispose()
+    l.shadow.map = null
+  }, [quality])
   useFrame(() => {
     const l = light.current
     const t = target.current

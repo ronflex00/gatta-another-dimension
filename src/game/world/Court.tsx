@@ -5,8 +5,11 @@ import {
   MeshToonMaterial, Object3D, SRGBColorSpace, SphereGeometry, SpotLight, TorusGeometry,
 } from 'three'
 import { colors } from '../../design/tokens'
+import { useSettings } from '../../store/useSettings'
+import { shotRuntime } from '../minigame/runtime'
+import { QUALITY, activeFloodlights } from '../render/quality'
 import { toonRamp } from '../render/toon'
-import { BALL, FLOODLIGHTS, HOOP, NET_SWAY_GLSL, ballSeamDistance } from './court'
+import { BALL, FLOODLIGHTS, HOOP, NET_SWAY_GLSL, ballSeamDistance, netKick } from './court'
 import { createRng } from './rng'
 
 // ——— ball: pebbled orange with black seams, baked into an equirectangular canvas ———
@@ -74,15 +77,22 @@ function netGeometry() {
   return g
 }
 
-function netMaterial(time: { value: number }) {
+function netMaterial(time: { value: number }, kick: { value: number }) {
   const m = new LineBasicMaterial({ color: '#f4efe6' })
   m.onBeforeCompile = (shader) => {
     shader.uniforms.uTime = time
+    shader.uniforms.uKick = kick
     shader.vertexShader = shader.vertexShader
-      .replace('#include <common>', `#include <common>\nattribute float aDepth;\nuniform float uTime;\n${NET_SWAY_GLSL}`)
+      .replace('#include <common>', `#include <common>\nattribute float aDepth;\nuniform float uTime;\nuniform float uKick;\n${NET_SWAY_GLSL}`)
       .replace('#include <begin_vertex>', `vec3 transformed = vec3(position);
 transformed.x += netSway(aDepth, uTime, 0.035);
-transformed.z += netSway(aDepth, uTime + 1.3, 0.025);`)
+transformed.z += netSway(aDepth, uTime + 1.3, 0.025);
+// basket: the net stretches down and whips, then settles (uKick from netKick)
+float whip = uKick * aDepth;
+transformed.y -= whip * 0.16;
+transformed.x += whip * 0.05 * sin(uTime * 24.0 + aDepth * 5.0 + position.z * 9.0);
+transformed.z += whip * 0.05 * cos(uTime * 21.0 + aDepth * 4.0 + position.x * 9.0);
+transformed.xz = mix(transformed.xz, vec2(${HOOP.x.toFixed(3)}, ${HOOP.z.toFixed(3)}), whip * 0.18);`)
   }
   m.customProgramCacheKey = () => 'net-sway'
   return m
@@ -91,11 +101,13 @@ transformed.z += netSway(aDepth, uTime + 1.3, 0.025);`)
 /** Rim, net, ball and the four floodlights (real spot lights, no shadows). */
 export function Court() {
   const time = useMemo(() => ({ value: 0 }), [])
+  const kick = useMemo(() => ({ value: 0 }), [])
+  const quality = useSettings((st) => st.quality())
   const built = useMemo(() => {
     const rim = new Mesh(new TorusGeometry(HOOP.rimR, 0.011, 8, 40).rotateX(Math.PI / 2), new MeshToonMaterial({ color: '#ff6a2a', gradientMap: toonRamp }))
     rim.position.set(HOOP.x, HOOP.rimY, HOOP.z)
     rim.name = 'court-rim'
-    const net = new LineSegments(netGeometry(), netMaterial(time))
+    const net = new LineSegments(netGeometry(), netMaterial(time, kick))
     net.name = 'court-net'
     const ball = new Group()
     ball.name = 'court-ball'
@@ -117,7 +129,7 @@ export function Court() {
       return { l, target }
     })
     return { rim, net, ball, body, outline, lights }
-  }, [time])
+  }, [time, kick])
 
   useEffect(() => () => {
     built.rim.geometry.dispose()
@@ -131,8 +143,24 @@ export function Court() {
     for (const { l } of built.lights) l.dispose()
   }, [built])
 
-  useFrame(({ clock }) => {
+  // Low quality keeps two floodlights (opposite corners), a little brighter.
+  useEffect(() => {
+    const keep = activeFloodlights(quality)
+    built.lights.forEach(({ l }, i) => {
+      l.visible = keep.includes(i)
+      l.intensity = FLOODLIGHTS[i]!.intensity * QUALITY[quality].floodBoost
+    })
+  }, [built, quality])
+
+  useFrame(({ clock }, dt) => {
     time.value = clock.elapsedTime
+    kick.value = netKick(clock.elapsedTime - shotRuntime.netKickAt)
+    // the ball: on its rack, or wherever the mini-game puts it, spinning as it rolls or flies
+    if (shotRuntime.ballMode === 'rack') built.ball.position.set(...BALL.rest)
+    else built.ball.position.copy(shotRuntime.ballPos)
+    if (shotRuntime.spinRate > 0 && shotRuntime.ballMode === 'free') {
+      built.body.rotateOnWorldAxis(shotRuntime.spinAxis, shotRuntime.spinRate * Math.min(dt, 0.1))
+    }
   })
 
   return (

@@ -1,15 +1,17 @@
 import { useFrame } from '@react-three/fiber'
 import { useEffect, useMemo, useRef } from 'react'
 import {
-  AnimationClip, AnimationMixer, Mesh, Quaternion, SkinnedMesh, Vector3,
+  AnimationClip, AnimationMixer, LoopOnce, Mesh, Quaternion, SkinnedMesh, Vector3,
   type AnimationAction, type Group, type Object3D,
 } from 'three'
 import { GLTFLoader, type GLTF } from 'three/addons/loaders/GLTFLoader.js'
 import { MeshoptDecoder } from 'three/addons/libs/meshopt_decoder.module.js'
+import { avatarLink, type BasketClip } from '../minigame/runtime'
 import { dampFactor } from '../player/movement'
 import { playerState } from '../player/playerState'
 import { eyeOpenness } from './blink'
 import { AVATAR, type Locomotion } from './characterConfig'
+import { HAND_BONE, measureBallSocket } from './ballSocket'
 import { applyGlasses } from './glasses'
 import { LOCK_SWAY, createLockUniforms, patchLockSway, swayTarget } from './lockSway'
 import { clipTimeScale, selectLocomotion } from './locomotion'
@@ -29,6 +31,12 @@ export const preloadAvatar = () => {
 }
 
 const GAITS: readonly Locomotion[] = ['Walk', 'Run']
+const BASKET: readonly BasketClip[] = ['BasketballIdle', 'Dribble', 'AimShot', 'Shoot', 'Celebrate']
+const ONE_SHOT: readonly BasketClip[] = ['Shoot', 'Celebrate']
+/** Cross-fade into each basketball clip (s): the shot starts at once, the rest blends. */
+const BASKET_FADE: Record<BasketClip, number> = { BasketballIdle: 0.25, Dribble: 0.2, AimShot: 0.12, Shoot: 0.05, Celebrate: 0.15 }
+
+type Playing = { kind: 'loco'; state: Locomotion } | { kind: 'basket'; clip: BasketClip; serial: number }
 
 /** Toon look, lock sway shader and mixer for the generated avatar (idempotent per loaded scene). */
 function setupRig(scene: Object3D, animations: AnimationClip[]) {
@@ -59,8 +67,27 @@ function setupRig(scene: Object3D, animations: AnimationClip[]) {
     return mixer.clipAction(clip)
   }
   const actions: Record<Locomotion, AnimationAction> = { Idle: action('Idle'), Walk: action('Walk'), Run: action('Run') }
+  // Basketball clips (Phase 5): optional, so an older GLB still walks; the mini-game then falls back to timers.
+  const basket: Partial<Record<BasketClip, AnimationAction>> = {}
+  for (const name of BASKET) {
+    const clip = AnimationClip.findByName(animations, name)
+    if (!clip) continue
+    const a = mixer.clipAction(clip)
+    if (ONE_SHOT.includes(name)) {
+      a.setLoop(LoopOnce, 1)
+      a.clampWhenFinished = true
+    }
+    basket[name] = a
+  }
+  let socket: Vector3 | null = null
+  try {
+    socket = basket.AimShot ? measureBallSocket(scene, animations) : null
+  } catch {
+    socket = null
+  }
+  const hand = scene.getObjectByName(HAND_BONE) ?? null
   const eyes = AVATAR.eyeBones.map((n) => scene.getObjectByName(n)).filter((b): b is Object3D => !!b)
-  return { mixer, actions, eyes, uniforms, bindScale }
+  return { mixer, actions, basket, socket, hand, eyes, uniforms, bindScale }
 }
 
 const worldQ = new Quaternion()
@@ -69,37 +96,64 @@ const localVel = new Vector3()
 export function GltfAvatar({ gltf }: { gltf: GLTF }) {
   const rig = useMemo(() => setupRig(gltf.scene, gltf.animations), [gltf])
   const root = useRef<Group>(null)
-  const current = useRef<Locomotion>('Idle')
+  const current = useRef<Playing>({ kind: 'loco', state: 'Idle' })
   const lag = useRef({ x: 0, z: 0 })
 
   useEffect(() => {
-    current.current = 'Idle'
+    current.current = { kind: 'loco', state: 'Idle' }
     rig.actions.Idle.reset().play()
     if (root.current) root.current.userData.locomotion = 'Idle'
+    avatarLink.hand = rig.hand
+    avatarLink.socket = rig.socket
     return () => {
       rig.mixer.stopAllAction()
+      if (avatarLink.hand === rig.hand) {
+        avatarLink.hand = null
+        avatarLink.socket = null
+      }
     }
   }, [rig, gltf])
 
   useFrame(({ clock }, dt) => {
-    const { actions, mixer, eyes, uniforms, bindScale } = rig
+    const { actions, basket, mixer, eyes, uniforms, bindScale } = rig
     const speed = playerState.speed
-    const prev = current.current
-    const next = selectLocomotion(speed, prev)
-    if (next !== prev) {
-      const from = actions[prev]
-      const to = actions[next].reset()
-      // Walk ↔ run: keep the foot phase so the blend does not scissor the legs.
-      if (GAITS.includes(prev) && GAITS.includes(next)) {
-        to.time = (from.time / from.getClip().duration) * to.getClip().duration
-      }
-      to.play()
-      from.crossFadeTo(to, AVATAR.crossFade, false)
+    const playing = current.current
+    const actionOf = (p: Playing) => (p.kind === 'loco' ? actions[p.state] : basket[p.clip]!)
+    const blendTo = (next: Playing, to: AnimationAction, fade: number) => {
+      const from = actionOf(playing)
+      to.reset().play()
+      if (from !== to) from.crossFadeTo(to, fade, false)
       current.current = next
-      if (root.current) root.current.userData.locomotion = next
+      if (root.current) root.current.userData.locomotion = next.kind === 'loco' ? next.state : next.clip
     }
-    actions[next].timeScale = clipTimeScale(next, speed)
-    mixer.update(dt)
+    const want = avatarLink.clip
+    const wanted = want ? basket[want] : undefined
+    if (want && wanted) {
+      // mini-game: play the requested basketball clip (restart when the serial changes)
+      if (playing.kind !== 'basket' || playing.clip !== want || playing.serial !== avatarLink.clipSerial) {
+        blendTo({ kind: 'basket', clip: want, serial: avatarLink.clipSerial }, wanted, BASKET_FADE[want])
+      }
+      wanted.timeScale = 1
+      mixer.update(dt)
+      avatarLink.clipTime = wanted.time
+    } else {
+      if (want) avatarLink.clipTime = -1 // this rig cannot play it: the mini-game uses its timers
+      const prev = playing.kind === 'loco' ? playing.state : 'Idle'
+      const next = selectLocomotion(speed, prev)
+      if (playing.kind === 'basket') {
+        blendTo({ kind: 'loco', state: next }, actions[next], AVATAR.crossFade)
+      } else if (next !== prev) {
+        const from = actions[prev]
+        const to = actions[next]
+        blendTo({ kind: 'loco', state: next }, to, AVATAR.crossFade)
+        // Walk ↔ run: keep the foot phase so the blend does not scissor the legs.
+        if (GAITS.includes(prev) && GAITS.includes(next)) {
+          to.time = (from.time / from.getClip().duration) * to.getClip().duration
+        }
+      }
+      actions[next].timeScale = clipTimeScale(next, speed)
+      mixer.update(dt)
+    }
 
     // Blink after the mixer, which rewrites every bone's scale from the clips.
     const open = eyeOpenness(clock.elapsedTime)
@@ -117,7 +171,7 @@ export function GltfAvatar({ gltf }: { gltf: GLTF }) {
       uniforms.uLockLag.value.set(lag.current.x, 0, lag.current.z).divideScalar(bindScale)
     }
     uniforms.uLockTime.value = clock.elapsedTime
-  })
+  }, -2) // before the mini-game (-1), which reads the posed hand to carry the ball
 
   return (
     <group ref={root} name="GattaAvatar">

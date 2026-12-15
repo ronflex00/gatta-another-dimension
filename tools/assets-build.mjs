@@ -12,7 +12,8 @@ const script = 'tools/blender/build_avatar.py'
 const tmp = mkdtempSync(join(tmpdir(), 'gatta-avatar-'))
 const out = 'public/models/gatta-avatar.glb'
 
-run(blender, ['-b', '--factory-startup', '-P', script, '--', '--variant', 'v2', '--rig', '--out-dir', tmp])
+run(blender, ['-b', '--factory-startup', '-P', script, '--', '--variant', 'v2', '--rig', '--out-dir', tmp,
+  '--clips-json', 'src/game/avatar/avatarClips.json'])
 run('npx', ['@gltf-transform/cli', 'optimize', join(tmp, 'gatta-v2-rigged.glb'), out,
   '--compress', 'meshopt', '--texture-compress', 'false',
   // keep the skeleton, per-material primitives and the custom lock attributes intact

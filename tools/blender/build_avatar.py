@@ -17,7 +17,7 @@ import sys
 
 import bmesh
 import bpy
-from mathutils import Matrix, Vector, noise
+from mathutils import Euler, Matrix, Quaternion, Vector, noise
 from mathutils.bvhtree import BVHTree
 
 # ---------------------------------------------------------------------------- setup
@@ -28,7 +28,8 @@ def parse_args():
     p.add_argument("--variant", default="all", choices=["v1", "v2", "v3", "all"])
     p.add_argument("--out-dir", default="public/models/variants")
     p.add_argument("--save-blend", action="store_true")
-    p.add_argument("--rig", action="store_true", help="skin + animate (Idle/Walk/Run) the variant")
+    p.add_argument("--rig", action="store_true", help="skin + animate (locomotion + basketball clips) the variant")
+    p.add_argument("--clips-json", default=None, help="with --rig: write clip timings + ball sockets (glTF axes) here")
     return p.parse_args(argv)
 
 
@@ -1035,7 +1036,243 @@ def rig_character():
 # ---------------------------------------------------------------------------- animation
 
 FPS = 30
-CLIPS = {"Idle": 3.0, "Walk": 0.76, "Run": 0.64}
+# name -> (duration s, loops). One-shot clips are authored over u = time / duration in [0, 1].
+CLIPS = {
+    "Idle": (3.0, True), "Walk": (0.76, True), "Run": (0.64, True),
+    "BasketballIdle": (2.0, True), "Dribble": (0.6, True), "AimShot": (1.2, True),
+    "Shoot": (1.0, False), "Celebrate": (1.6, False),
+}
+BASKET_CLIPS = ("BasketballIdle", "Dribble", "AimShot", "Shoot", "Celebrate")
+# Shoot: the ball leaves the right hand at this clip time (s). A whole frame (12 @ 30 fps), so it is a key.
+SHOOT_RELEASE = 0.4
+# Dribble: the hand lets the ball go at this fraction of the cycle, the ball meets the floor at DRIBBLE_FLOOR.
+DRIBBLE_LET_GO = 0.2
+DRIBBLE_FLOOR = 0.55
+
+
+# ---------------------------------------------------------------------------- basketball clips
+# Arms are posed with a two-bone IK on top of the torso pose, so the hands reach exact points
+# (ball above the forehead, arm extended at the release) and the ball sockets can be exported.
+
+_TABLE = {}
+
+
+def _rest(name, i=0):
+    if not _TABLE:
+        _TABLE.update(bone_table())
+    return Vector(_TABLE[name][i])
+
+
+def _parent(name):
+    if not _TABLE:
+        _TABLE.update(bone_table())
+    return _TABLE[name][2]
+
+
+def _quat(e):
+    if e is None:
+        return Quaternion()
+    if isinstance(e, Quaternion):
+        return e.copy()
+    return Euler(e, "YXZ").to_quaternion()
+
+
+def fk(pose, bone):
+    """Posed head position and cumulative rotation (armature axes) of `bone` for a pose dict."""
+    chain = []
+    b = bone
+    while b:
+        chain.append(b)
+        b = _parent(b)
+    chain.reverse()
+    q = Quaternion()
+    pos = None
+    prev = None
+    for name in chain:
+        head = _rest(name)
+        pos = head + pose.get("Hips_loc", Vector()) if pos is None else pos + q @ (head - prev)
+        q = q @ _quat(pose.get(name))
+        prev = head
+    return pos, q
+
+
+def _frame(fore, palm):
+    """Rotation whose X axis is `fore` and Y axis is `palm` made orthogonal to it."""
+    x = fore.normalized()
+    y = (palm - x * palm.dot(x)).normalized()
+    z = x.cross(y)
+    return Matrix((x, y, z)).transposed().to_quaternion()
+
+
+def arm_ik(pose, sfx, wrist, pole, palm, flick=0.0):
+    """Places the wrist of arm `sfx` at `wrist` (armature space), elbow towards `pole`, palm facing `palm`.
+    The forearm/hand twist comes from the palm direction, so a ball held in the hand keeps a stable
+    offset from one pose to the next. flick bends the hand at the wrist (+ towards the palm, - cocked back)."""
+    sx = 1 if sfx == "L" else -1
+    s_pos, qs = fk(pose, f"Shoulder_{sfx}")
+    s0, e0 = _rest(f"UpperArm_{sfx}"), _rest(f"UpperArm_{sfx}", 1)
+    w0 = _rest(f"LowerArm_{sfx}", 1)
+    shoulder = s_pos + qs @ (s0 - _rest(f"Shoulder_{sfx}"))
+    a, b = (e0 - s0).length, (w0 - e0).length
+    d = Vector(wrist) - shoulder
+    reach = min(d.length, (a + b) * 0.999)
+    dn = d.normalized()
+    ang = math.acos(max(-1.0, min(1.0, (a * a + reach * reach - b * b) / (2 * a * reach))))
+    pv = Vector(pole)
+    perp = (pv - dn * pv.dot(dn)).normalized()
+    elbow = shoulder + (dn * math.cos(ang) + perp * math.sin(ang)) * a
+    wr = shoulder + dn * reach
+    qu = (qs @ (e0 - s0)).rotation_difference(elbow - shoulder) @ qs
+    fore = (wr - elbow).normalized()
+    rest_palm = Vector((-sx, 0, 0))  # the mitt's palm faces the body in the rest pose (thumb forward)
+    ql = _frame(fore, Vector(palm)) @ _frame(w0 - e0, rest_palm).inverted()
+    pose[f"UpperArm_{sfx}"] = qs.inverted() @ qu
+    pose[f"LowerArm_{sfx}"] = qu.inverted() @ ql
+    lat = fore.cross(ql @ rest_palm).normalized()
+    qh = Quaternion(lat, flick) @ ql
+    pose[f"Hand_{sfx}"] = ql.inverted() @ qh
+
+
+def _ease(x):
+    x = max(0.0, min(1.0, x))
+    return x * x * (3 - 2 * x)
+
+
+def track(u, keys):
+    """Piecewise smoothstep through (u, value) keys; values are floats or 3-tuples."""
+    vec = not isinstance(keys[0][1], (int, float))
+    conv = (lambda v: Vector(v)) if vec else (lambda v: v)
+    if u <= keys[0][0]:
+        return conv(keys[0][1])
+    for (u0, v0), (u1, v1) in zip(keys, keys[1:]):
+        if u <= u1:
+            k = _ease((u - u0) / (u1 - u0))
+            return conv(v0).lerp(conv(v1), k) if vec else v0 + (v1 - v0) * k
+    return conv(keys[-1][1])
+
+
+def stance(r, crouch, spread=0.12, lift=0.0, toe=0.0):
+    """Knees bent by `crouch` (rad) with the feet kept flat and planted; lift raises the body (jump/heels)."""
+    for sfx, sx in (("L", 1), ("R", -1)):
+        r[f"UpperLeg_{sfx}"] = [-crouch, -spread * sx, 0]
+        r[f"LowerLeg_{sfx}"] = [crouch * 1.9, 0, 0]
+        r[f"Foot_{sfx}"] = [-crouch * 0.9 + toe, 0, 0]
+    r["Hips_loc"] = Vector()
+    ankle, _ = fk(r, "Foot_L")
+    rest = _rest("Foot_L")
+    r["Hips_loc"] = Vector((0, rest.y - ankle.y, rest.z - ankle.z + lift))  # ankles back on their rest spot
+    return ankle.z - rest.z - lift
+
+
+# The ball rests on the right palm: BALL_ALONG along the hand from the wrist, BALL_OUT off the palm.
+BALL_ALONG, BALL_OUT = 0.06, 0.145
+# Set point: right forearm upright in front of the face, wrist cocked so the palm (and ball) face up.
+AIM_WRIST_R = Vector((-0.17, -0.31, 1.646))
+AIM_FLICK = -1.35
+AIM_CROUCH = 0.26
+POLE_R_SHOT = (-0.2, -1.0, -0.5)
+POLE_L_SHOT = (1.0, 0.1, -0.5)
+PALM_R_SHOT = (0, -1, 0)  # palm towards the hoop; the cocked wrist turns it up under the ball
+PALM_L_SHOT = (-1, 0, 0)  # guide hand on the side of the ball
+GUIDE = Vector((0.15, 0.02, -0.07))  # left wrist relative to the ball centre
+# Dribble: right wrist at the top of the bounce, palm down on the ball.
+DRIB_WRIST = Vector((-0.31, -0.29, 1.05))  # forearm level, elbow down: the palm faces the floor
+DRIB_PALM = (0, 0, -1)
+
+
+def ball_of(pose):
+    """Centre of the ball held in the right hand (armature space): the socket the runtime uses too."""
+    w, q = fk(pose, "Hand_R")
+    hand = (q @ (_rest("Hand_R", 1) - _rest("Hand_R"))).normalized()
+    palm = q @ Vector((1, 0, 0))
+    palm = (palm - hand * palm.dot(hand)).normalized()
+    return w + hand * BALL_ALONG + palm * BALL_OUT
+
+
+def basket_pose(clip):
+    def f(ph):
+        u = ph / math.tau
+        r = {}
+        if clip == "BasketballIdle":
+            b = math.sin(ph)
+            dz = stance(r, 0.3 + 0.025 * b)
+            r["Spine"] = [0.11, 0, 0]
+            r["Chest"] = [0.06 + 0.015 * b, 0, 0]
+            r["Head"] = [-0.15, 0, 0.05 * math.sin(ph * 0.5)]
+            for sfx, sx in (("L", 1), ("R", -1)):
+                arm_ik(r, sfx, (0.25 * sx, -0.22, 1.0 - dz + 0.012 * b), (sx, 0.8, -0.4), (-sx, -0.3, 0), flick=0.15)
+        elif clip == "Dribble":
+            push = math.sin(math.pi * min(u / 0.4, 1.0))  # hand pushes down then comes back up
+            dz = stance(r, 0.44 + 0.04 * push)
+            r["Spine"] = [0.16, 0, 0]
+            r["Chest"] = [0.1, 0, 0.04]
+            r["Head"] = [-0.24, 0, 0]
+            arm_ik(r, "R", DRIB_WRIST + Vector((0, -0.03 * push, -0.15 * push)), (-0.5, 0.5, -1.0), DRIB_PALM, flick=-0.15 + 0.3 * push)
+            arm_ik(r, "L", (0.36, -0.33, 1.2 - dz), (1.0, 0.3, -0.6), (0.3, -1, 0))
+        elif clip == "AimShot":
+            b = math.sin(ph)
+            stance(r, AIM_CROUCH + 0.02 * b)
+            r["Spine"] = [0.04, 0, 0]
+            r["Head"] = [-0.06, 0, 0]
+            # the hands keep the ball fixed in world space while the knees breathe (set point)
+            lift = Vector((0, 0, 0.004 * b))
+            arm_ik(r, "R", AIM_WRIST_R + lift, POLE_R_SHOT, PALM_R_SHOT, flick=AIM_FLICK)
+            arm_ik(r, "L", ball_of(r) + GUIDE, POLE_L_SHOT, PALM_L_SHOT, flick=-0.1)
+        elif clip == "Shoot":
+            rel = SHOOT_RELEASE / CLIPS["Shoot"][0]
+            crouch = track(u, [(0, AIM_CROUCH), (0.2, 0.48), (rel, 0.0), (0.7, 0.04), (1, 0.14)])
+            toe = track(u, [(0, 0), (0.3, 0), (rel, 0.07), (0.65, 0.06), (0.9, 0)])
+            stance(r, crouch, lift=toe, toe=toe * 6.5)
+            r["Spine"] = [track(u, [(0, 0.04), (0.2, 0.13), (rel, -0.04), (1, 0.03)]), 0, 0]
+            r["Head"] = [track(u, [(0, -0.06), (0.2, -0.13), (rel, -0.1), (1, -0.08)]), 0, 0]
+            ext = Vector((-0.17, -0.22, 1.93))
+            wr = track(u, [(0, AIM_WRIST_R), (0.2, AIM_WRIST_R + Vector((0, 0.01, -0.13))), (rel, ext),
+                           (0.75, ext + Vector((0, 0, -0.03))), (1, ext + Vector((0, 0.06, -0.2)))])
+            flick = track(u, [(0, AIM_FLICK), (0.3, -1.25), (rel, -0.75), (0.52, 0.75), (1, 0.6)])
+            arm_ik(r, "R", wr, POLE_R_SHOT, PALM_R_SHOT, flick=flick)
+            # guide hand rides the ball until just before the release, then comes off to the side
+            on_ball = ball_of(r) + GUIDE
+            off = Vector((0.37, -0.3, 1.66))
+            k = _ease((u - 0.3) / 0.16)
+            wl = on_ball.lerp(off, k) if u < 0.46 else track(u, [(0.46, off), (1, (0.32, -0.24, 1.4))])
+            arm_ik(r, "L", wl, POLE_L_SHOT, PALM_L_SHOT, flick=-0.1)
+        elif clip == "Celebrate":
+            crouch = track(u, [(0, 0.14), (0.12, 0.4), (0.24, 0.0), (0.42, 0.0), (0.52, 0.34), (0.7, 0.14), (1, 0.12)])
+            jump = track(u, [(0, 0), (0.16, 0), (0.31, 0.17), (0.44, 0.0)])
+            dz = stance(r, crouch, lift=jump)
+            r["Chest"] = [track(u, [(0, 0.03), (0.3, -0.14), (0.6, 0.06), (1, 0.03)]), 0, 0]
+            r["Head"] = [track(u, [(0, -0.12), (0.3, -0.3), (0.6, -0.02), (1, -0.1)]), 0, 0]
+            r["Spine"] = [0.05, 0, track(u, [(0, 0), (0.6, 0.1), (1, 0.04)])]
+            up = Vector((-0.31, -0.07, 2.02))
+            chest = Vector((-0.3, -0.27, 1.38))
+            wr = track(u, [(0, (-0.25, -0.22, 1.0)), (0.18, (-0.36, -0.14, 1.55)), (0.31, up), (0.5, up + Vector((0, 0, -0.06))),
+                           (0.62, chest), (0.75, up + Vector((0, 0, -0.04))), (0.88, chest), (1, chest + Vector((0, 0, -0.08)))])
+            body = Vector((0, 0, jump - dz))
+            arm_ik(r, "R", Vector(wr) + body * 0.6, (-1.0, 0.25, -0.25), (0, -1, 0), flick=0.25)
+            wl = track(u, [(0, (0.25, -0.22, 1.0)), (0.3, (0.33, -0.2, 1.22)), (1, (0.3, -0.2, 1.12))])
+            arm_ik(r, "L", Vector(wl) + body, (1.0, 0.5, -0.5), (-1, 0, 0), flick=0.2)
+        return r
+    return f
+
+
+def basket_sockets(out_path):
+    """Exports clip timings and the ball anchors the runtime attaches to Hand_R (glTF axes: x, z, -y)."""
+    gl = lambda v: [round(v.x, 4), round(v.z, 4), round(-v.y, 4)]
+    aim = ball_of(basket_pose("AimShot")(0.0))
+    release = ball_of(basket_pose("Shoot")(SHOOT_RELEASE / CLIPS["Shoot"][0] * math.tau))
+    top = ball_of(basket_pose("Dribble")(0.0))
+    data = {
+        "fps": FPS,
+        "clips": {name: {"duration": dur, "loop": loop} for name, (dur, loop) in CLIPS.items()},
+        "shootRelease": SHOOT_RELEASE,
+        "dribble": {"letGo": DRIBBLE_LET_GO, "floor": DRIBBLE_FLOOR, "ballAtTop": gl(top)},
+        "aimBall": gl(aim),
+        "releaseBall": gl(release),
+    }
+    with open(out_path, "w") as fh:
+        json.dump(data, fh, indent=2)
+        fh.write("\n")
+    print("CLIPS_JSON " + json.dumps(data))
 
 
 def pose_fn(clip):
@@ -1047,6 +1284,9 @@ def pose_fn(clip):
             "UpperArm_L": [0, 0.5, 0], "UpperArm_R": [0, -0.5, 0],
             "LowerArm_L": [-0.18, 0, 0], "LowerArm_R": [-0.18, 0, 0],
         }
+
+    if clip in BASKET_CLIPS:
+        return basket_pose(clip)
 
     if clip == "Idle":
         def f(ph):
@@ -1105,21 +1345,26 @@ def make_actions(arm):
         b.rotation_mode = "QUATERNION"
     arm.animation_data_create()
     actions = []
-    for clip, dur in CLIPS.items():
+    for clip, (dur, _loop) in CLIPS.items():
         act = bpy.data.actions.new(clip)
         arm.animation_data.action = act
         f = pose_fn(clip)
         frames = round(dur * FPS)
-        step = 2
+        step = 1 if clip in BASKET_CLIPS else 2
+        prev = {}
         for fr in list(range(0, frames, step)) + [frames]:
             ph = (fr / frames) * math.tau
             pose = f(ph)
             for b in pb:
-                e = pose.get(b.name)
-                # YXZ: lower the arm from the A-pose first (Y), then swing it in the sagittal plane (X)
-                q = Euler(e, "YXZ").to_quaternion() if e else Euler((0, 0, 0)).to_quaternion()
+                # YXZ eulers: lower the arm from the A-pose first (Y), then swing it in the sagittal plane (X).
+                # IK-posed bones come as quaternions already (armature axes).
+                q = _quat(pose.get(b.name))
                 rr = rest[b.name]
-                b.rotation_quaternion = rr.inverted() @ q @ rr
+                lq = rr.inverted() @ q @ rr
+                if b.name in prev and prev[b.name].dot(lq) < 0:
+                    lq.negate()  # keep the sign continuous so keys interpolate the short way
+                prev[b.name] = lq
+                b.rotation_quaternion = lq
                 b.keyframe_insert("rotation_quaternion", frame=fr)
             hl = pose.get("Hips_loc", Vector((0, 0, 0)))
             pb["Hips"].location = rest3["Hips"].inverted() @ hl
@@ -1150,7 +1395,7 @@ def tri_counts():
     return counts
 
 
-def build_variant(key, out_dir, save_blend=False, rig=False):
+def build_variant(key, out_dir, save_blend=False, rig=False, clips_json=None):
     reset_scene()
     head_bvh = build_head()
     build_face(head_bvh)
@@ -1163,6 +1408,8 @@ def build_variant(key, out_dir, save_blend=False, rig=False):
     if rig:
         arm, body = rig_character()
         make_actions(arm)
+        if clips_json:
+            basket_sockets(clips_json)
     total = sum(counts.values())
     locks = counts.get("Locks", 0)
     os.makedirs(out_dir, exist_ok=True)
@@ -1184,7 +1431,7 @@ def build_variant(key, out_dir, save_blend=False, rig=False):
 def main():
     args = parse_args()
     keys = ["v1", "v2", "v3"] if args.variant == "all" else [args.variant]
-    reports = [build_variant(k, args.out_dir, args.save_blend, args.rig) for k in keys]
+    reports = [build_variant(k, args.out_dir, args.save_blend, args.rig, args.clips_json) for k in keys]
     bad = [r for r in reports if r["triangles"] > 20000 or r["lock_triangles"] > 6000 or r["bytes"] > 3 * 1024 * 1024]
     if bad:
         print("AVATAR_BUDGET_FAIL " + json.dumps(bad))

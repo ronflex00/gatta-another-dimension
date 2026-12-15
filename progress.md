@@ -62,3 +62,33 @@
 | npm run build | exit 0 | exit 0; index 104.7 kB gz, Game chunk 1.12 MB gz (lazy), avatar GLB 188 KB | ✔ |
 | npx playwright test | all pass | 5/5 | ✔ |
 | real-GPU FPS with the GLB avatar | ~60 | NOT MEASURED (Gatta tests it) | ⚠ |
+
+## Phase 3: world "Urban Rebellion" (2026-12-15)
+- **Layout** (district.ts): plaza, main street, east alley, west street, court lot; 8 landmarks and 17 fillers. Flood-fill tests: closed, reachable, prompts clear; mutation-checked.
+- **Building kit:** cornices, windows, balconies, fire escapes, AC units, shutters, shopfronts, awnings. Merged into one geometry per layer.
+- **Ground:** sidewalks and curbs, crosswalks, lane marks, manholes, puddles.
+- **Signs and street art:** fascia signs with section titles, blade signs with invented shop names, procedural murals. GLSL flicker.
+  - Bug found on a capture: the court sign's title ran into its kicker. Fixed by the pure, tested `fasciaLayout`, which measures both texts.
+- **Props** (props.ts / Props.tsx): 9 kinds, InstancedMesh, cables with lanterns, lamp light pools.
+  - Tests: footprint vs model, prompts and spawn clear, free lane to the court, props raised onto sidewalks.
+  - Mutation-checked: a barrier in the lane and a bin on a prompt both fail.
+- **Court lot placeholder** (courtLot.ts): fence with an opening, floodlights with light pools, arch with the GATTA STREETBALL sign. Tests: reachability into the court, model inside its colliders.
+- **Life** (life.ts / Life.tsx):
+  - pigeons: scatter, circle, land again (pure state machine, mutation-checked);
+  - cel billboard clouds on a camera dome;
+  - chimney smoke, leaves, 6 idle passers-by with colliders.
+- **e2e:** phase1.spec updated (zones from `__gatta`, camera-wall test on the hobbies facade). New phase3.spec: real keyboard walk spawn → court, all 8 prompts, pigeons take off, < 150 calls, no console error. Playwright set to `workers: 1` (SwiftShader starvation).
+- **Fixes found by looking at captures:**
+  - a plaza lamp hid PRÉSENTATION;
+  - clouds were too high to be seen, then looked like rocks: replaced by billboards;
+  - fence corner posts sat outside their colliders (found by a test).
+
+### Test Results (fresh run 2026-12-15, after the last edit)
+| Test | Expected | Actual | Status |
+|------|----------|--------|--------|
+| npm run typecheck | exit 0 | exit 0 | ✔ |
+| npm test | all pass | 237/237, 28 files | ✔ |
+| npm run build | exit 0 | exit 0; index 104.7 kB gz, Game chunk 1,134.8 kB gz (lazy) | ✔ |
+| npx playwright test | all pass | 6/6 (workers: 1) | ✔ |
+| measure-perf (real GPU) | < 150 calls | spawn 829 fps / 90 calls; spawn-wide 1145 fps / 86 calls | ✔ |
+| feel / FPS in `npm run dev` on Gatta's side | — | NOT CHECKED BY ME | ⚠ |

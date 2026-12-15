@@ -1,6 +1,6 @@
 import { useFrame } from '@react-three/fiber'
 import { CapsuleCollider, RigidBody, useBeforePhysicsStep, useRapier, type RapierCollider, type RapierRigidBody } from '@react-three/rapier'
-import { useEffect, useMemo, useRef } from 'react'
+import { useEffect, useRef } from 'react'
 import type { Group } from 'three'
 import { useGameStore } from '../../store/useGameStore'
 import { AvatarBoundary } from '../avatar/AvatarBoundary'
@@ -24,20 +24,27 @@ export function Player({ zones }: { zones: readonly Zone[] }) {
   const facing = useRef(Math.PI)
   const { world } = useRapier()
 
-  const controller = useMemo(() => {
+  // Created in the effect (not useMemo): StrictMode's mount → cleanup → mount in development would
+  // otherwise keep using a controller that the first cleanup already freed.
+  const controllerRef = useRef<ReturnType<typeof world.createCharacterController> | null>(null)
+  useEffect(() => {
     const c = world.createCharacterController(0.02)
     c.enableAutostep(0.3, 0.2, true)
     c.enableSnapToGround(0.3)
     c.setMaxSlopeClimbAngle((50 * Math.PI) / 180)
-    return c
+    controllerRef.current = c
+    return () => {
+      controllerRef.current = null
+      world.removeCharacterController(c)
+    }
   }, [world])
-  useEffect(() => () => world.removeCharacterController(controller), [world, controller])
 
   // Simulation runs in the fixed physics step (frame-rate independent).
   useBeforePhysicsStep((w) => {
     const b = body.current
     const col = collider.current
-    if (!b || !col) return
+    const controller = controllerRef.current
+    if (!b || !col || !controller) return
     playerState.body = b
     const dt = w.timestep
     const playing = useGameStore.getState().phase === 'explore'

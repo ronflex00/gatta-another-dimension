@@ -4,10 +4,10 @@
 A desktop browser 3D portfolio. It is an original anime/cel-shaded urban district, explored in third person by a code-generated avatar of Gatta. It has a GATTA STREETBALL court with a "5 SHOTS CHALLENGE" mini-game, animated React overlays for the portfolio content, a recruiter mode and a mobile fallback page. It targets ~60 FPS.
 
 ## Next Step
-Phase 2 is delivered and committed locally. WAIT for Gatta's "go" (and his in-game feel review with npm run dev) before starting Phase 3 (world).
+Phase 3 in progress: layout data + reachability tests first, then building kit, ground, signs/art, props, lighting, life.
 
 ## Current Phase
-Phase 2 complete (V2 rigged and animated, integrated); STOP, waiting for Gatta's go for Phase 3
+Phase 3 complete (2026-12-15), waiting for Gatta's « go » before Phase 4 (court + ball)
 
 ## Context change (2026-12-14)
 The GitHub repo `ronflex00/gatta-another-dimension` was empty, and no copy of the earlier code (sprints 3A–4C) exists on this machine. Gatta chose to **restart from zero**. The brief's Phases 1–5 are therefore shifted by one, and a new **Phase 1 — Socle** builds the foundation that the brief assumed already existed (controls, camera, intro, HUD, Esc menu, overlays, recruiter mode, mobile page).
@@ -54,14 +54,22 @@ The GitHub repo `ronflex00/gatta-another-dimension` was empty, and no copy of th
 - **Status:** complete
 
 ### Phase 3: World "Urban Rebellion" (brief's Phase 2)
-- [ ] Layout (level-design): central plaza, 2–3 streets/alleys, one landmark building per portfolio section, natural path to the court
-- [ ] Modular buildings (cornices, balconies, fire escapes, AC units, shutters), lit shop windows, original neon signs, procedural street-art (canvas/SVG)
-- [ ] Props instanced: lamps, benches, bins, bollards, bikes, boxes, plants, overhead cables, puddles
-- [ ] Ground: sidewalks, curbs, crosswalks, markings
-- [ ] Golden-hour lighting, one shadow-casting sun, fog, gradient sky, light bloom/vignette if budget allows
-- [ ] Life: clouds/smoke, neon flicker, pigeons/leaves, static idle NPC silhouettes
-- [ ] Perf: InstancedMesh, merged statics, atlas, DPR ≤1.5, <150 draw calls; before/after numbers in findings.md
-- **Status:** pending
+Design (2026-12-15, level-design): metric = capsule r 0.3 m, autostep 0.3 m, no jump, walk 2.4 / run 5.6 m/s → passages ≥ 1.2 m, curbs ≤ 0.3 m.
+Map (+X east, −Z north; spawn (0,4), camera looks north):
+- Plaza 30×30 m (x,z ∈ [−15,15]), closed by buildings. Landmarks with doors on the plaza: about (N-W), projects (N-E), education + journey (W), experience + skills (E), contact (S, centre).
+- Main street north x ∈ [−6,6] down to z = −60 (road + sidewalks): hobbies (a sports shop) on it, then the court lot x ∈ [−16,16], z ∈ [−84,−60] (court built in Phase 4; Phase 3 = asphalt, fence, floodlights visible from the plaza as a leading landmark).
+- East alley z ∈ [−3,3] to x = 48 (dead end with a mural); west street z ∈ [−5,5] to x = −50 (dead end).
+- Checks as tests: rects never overlap; walkables bounded (flood fill never escapes); every zone + court gate reachable from spawn on a 0.25 m grid with props; zones ≥ 2×INTERACT_RADIUS apart and out of colliders.
+Rendering plan: static geometry merged into ONE vertex-coloured toon mesh (+ lit windows, 3 neon colours, sign atlas, mural atlas), props as InstancedMesh, sky gradient sphere, sun with player-following bounded shadow, CSS vignette, neon glow baked in the sign canvas (no post-process unless budget allows).
+- [x] Layout data + reachability tests (district.ts, grid flood fill)
+- [x] Building kit (facade modules: cornices, balconies, fire escapes, AC, shutters, shopfronts) → merged vertex-colour geometry
+- [x] Ground: roads, sidewalks + curbs, crosswalks, markings, manholes, puddles
+- [x] Signs (original neon names per section) + procedural street-art atlas
+- [x] Props instanced: lamps, benches, bins, barriers, bollards, bikes, boxes, plants, cables (props.ts + Props.tsx: 9 kinds, InstancedMesh per kind/layer, cables + lanterns merged, lamp light pools; tests incl. lane to the court)
+- [x] Lighting: dusk sun + hemisphere, gradient sky, fog, vignette
+- [x] Life: clouds, smoke, neon flicker, pigeons (scatter near the player), leaves, idle NPC silhouettes (life.ts + Life.tsx; court lot placeholder courtLot.ts)
+- [x] Colliders, e2e updated (zones exposed in debug), screenshots, draw calls/FPS before & after in findings.md
+- **Status:** complete
 
 ### Phase 4: GATTA STREETBALL court + ball (brief's Phase 3)
 - [ ] Half-court with canvas-texture lines, fence, floodlights, benches, original sign

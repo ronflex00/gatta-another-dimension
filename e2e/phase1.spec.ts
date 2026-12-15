@@ -59,11 +59,9 @@ test('intro → world → walk, run, interact, pause', async ({ page }) => {
 
   // Teleport next to the "projects" landmark, then interact.
   await page.evaluate(() => {
-    const g = (window as unknown as { __gatta: { playerState: { body: { setTranslation(v: object, w: boolean): void } } } }).__gatta
-    // projects is section index 1 → see src/game/world/layout.ts
-    const a = (1 / 8) * Math.PI * 2 + Math.PI / 8
-    const r = 12 - 1.7
-    g.playerState.body.setTranslation({ x: Math.sin(a) * r * 0.97, y: 0.1, z: Math.cos(a) * r * 0.97 }, true)
+    const g = (window as unknown as { __gatta: { playerState: { body: { setTranslation(v: object, w: boolean): void } }; zones: { id: string; x: number; z: number }[] } }).__gatta
+    const z = g.zones.find((zone) => zone.id === 'projects')!
+    g.playerState.body.setTranslation({ x: z.x, y: 0.1, z: z.z }, true)
   })
   await expect(page.getByRole('status').filter({ hasText: 'Projets' })).toBeVisible({ timeout: 5000 })
   await page.screenshot({ path: `${SHOTS}/05-prompt.png` })
@@ -81,19 +79,19 @@ test('intro → world → walk, run, interact, pause', async ({ page }) => {
   await page.keyboard.press('Escape')
   await expect(page.getByRole('dialog', { name: /pause/i })).toBeHidden()
 
-  // Camera stays out of walls: back the player against the north wall (z = -24).
+  // Camera stays out of walls: back the player against the hobbies shop facade (x = 6) on the main street.
   await page.evaluate(() => {
     const g = (window as unknown as { __gatta: { playerState: { body: { setTranslation(v: object, w: boolean): void } }; orbit: { yaw: number; pitch: number; distance: number } } }).__gatta
-    g.playerState.body.setTranslation({ x: 0, y: 0.1, z: -21.6 }, true)
-    g.orbit.yaw = Math.PI // camera on the wall side
+    g.playerState.body.setTranslation({ x: 4.6, y: 0.3, z: -31.5 }, true)
+    g.orbit.yaw = Math.PI / 2 // camera on the wall side (+x)
     g.orbit.pitch = 0.2
     g.orbit.distance = 8
   })
   await page.waitForTimeout(900)
-  const camZ = await page.evaluate(
-    () => (window as unknown as { __gatta: { camera: { position: { z: number } } } }).__gatta.camera.position.z,
+  const camX = await page.evaluate(
+    () => (window as unknown as { __gatta: { camera: { position: { x: number } } } }).__gatta.camera.position.x,
   )
-  expect(camZ).toBeGreaterThan(-23) // the wall's near face is at z = -23
+  expect(camX).toBeLessThan(6) // the facade is at x = 6
   await page.screenshot({ path: `${SHOTS}/08-camera-wall.png` })
 
   const stats = await page.evaluate(() => {

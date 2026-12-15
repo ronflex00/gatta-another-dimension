@@ -60,3 +60,22 @@
 
 ## Resources
 - Repo: https://github.com/ronflex00/gatta-another-dimension (empty at clone time)
+
+## Phase 3: world performance (measured 2026-12-15)
+Tool: `tools/measure-perf.mjs` (vite preview of `dist`, headless Chromium on the real GPU: ANGLE Vulkan, AMD Radeon RX 7600S, vsync and frame cap off, DPR capped at 1.5, 1440×900). FPS = frames counted over 3 s; draw calls and triangles from `renderer.info` at that view.
+
+| View | Before (Phase 2 test level + GLB avatar) | After (Phase 3 district) |
+|------|------------------------------------------|--------------------------|
+| spawn | 1211 fps · 67 calls · 56,960 tris | 829 fps · 90 calls · 170,490 tris |
+| spawn-wide | 2499 fps · 63 calls | 1145 fps · 86 calls · 168,858 tris |
+
+- Draw-call budget: < 150 (brief). Highest seen anywhere in the WIP captures and e2e runs: 90.
+- How it stays low:
+  - all buildings and ground are merged into one geometry per render layer (solid, lit, neon, puddle);
+  - signs and murals are two 2048 px canvas atlases, one quad mesh each;
+  - each of the 9 prop kinds is one InstancedMesh per layer;
+  - cables and lanterns are merged;
+  - life (pigeons, wings, clouds, smoke, leaves, passers-by) is one InstancedMesh each;
+  - a single shadow-casting sun, its 2048 shadow map following the player.
+- Not measured here: frame rate on a weaker integrated GPU, and the feel in `npm run dev` (Gatta tests it). SwiftShader (the CPU renderer used by the e2e) needs `workers: 1`: three parallel workers starved each other and timed out.
+- The life simulation clamps dt to 50 ms per frame, so below 20 fps it runs in slow motion instead of jumping. This is visible only on software rendering.

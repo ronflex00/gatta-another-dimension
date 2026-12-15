@@ -3,6 +3,9 @@ import { CapsuleCollider, RigidBody, useBeforePhysicsStep, useRapier, type Rapie
 import { useEffect, useMemo, useRef } from 'react'
 import type { Group } from 'three'
 import { useGameStore } from '../../store/useGameStore'
+import { AvatarBoundary } from '../avatar/AvatarBoundary'
+import { AvatarSlot } from '../avatar/AvatarSlot'
+import { GltfAvatar, loadAvatar } from '../avatar/GltfAvatar'
 import { ProceduralAvatar } from '../avatar/ProceduralAvatar'
 import { orbit } from '../camera/orbit'
 import { intentFromCodes, pressedKeys, type MoveIntent } from '../input/keymap'
@@ -74,7 +77,14 @@ export function Player({ zones }: { zones: readonly Zone[] }) {
     <RigidBody ref={body} type="kinematicPosition" colliders={false} position={SPAWN} enabledRotations={[false, false, false]}>
       <CapsuleCollider ref={collider} args={[CAPSULE_HALF, CAPSULE_RADIUS]} position={[0, CAPSULE_HALF + CAPSULE_RADIUS, 0]} />
       <group ref={visual}>
-        <ProceduralAvatar />
+        {/* The placeholder shows while the GLB streams in, and stays if it fails to load or set up. */}
+        <AvatarSlot load={loadAvatar} fallback={<ProceduralAvatar />}>
+          {(gltf) => (
+            <AvatarBoundary fallback={<ProceduralAvatar />}>
+              <GltfAvatar gltf={gltf} />
+            </AvatarBoundary>
+          )}
+        </AvatarSlot>
       </group>
     </RigidBody>
   )

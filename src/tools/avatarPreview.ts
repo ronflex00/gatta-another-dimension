@@ -1,18 +1,24 @@
 /**
  * Dev-only turnaround renderer for the generated avatars (not part of the production build).
  * /avatar-preview.html?variant=v1&view=sheet|front|threequarter|side|back|face
+ * Rigged file: &src=/models/gatta-avatar.glb&clip=Walk&t=0.25 (t = fraction of the clip)
  */
 import {
-  CircleGeometry, Color, DirectionalLight, HemisphereLight, Mesh, MeshToonMaterial,
+  AnimationClip, AnimationMixer, CircleGeometry, Color, DirectionalLight, HemisphereLight, Mesh, MeshToonMaterial,
   PerspectiveCamera, Scene, Vector3, WebGLRenderer,
 } from 'three'
 import { GLTFLoader } from 'three/addons/loaders/GLTFLoader.js'
+import { MeshoptDecoder } from 'three/addons/libs/meshopt_decoder.module.js'
 import { toonify } from '../game/avatar/toonify'
 import { toonRamp } from '../game/render/toon'
 
 const params = new URLSearchParams(location.search)
 const variant = params.get('variant') ?? 'v1'
 const view = params.get('view') ?? 'sheet'
+const src = params.get('src') ?? (params.has('variant') ? `/models/variants/gatta-${variant}.glb` : '/models/gatta-avatar.glb')
+const clipName = params.get('clip')
+const clipT = Number(params.get('t') ?? '0')
+const blink = params.get('blink')
 
 const VIEWS: Record<string, { yaw: number; target: number; dist: number }> = {
   front: { yaw: 0, target: 0.95, dist: 6.4 },
@@ -52,8 +58,17 @@ function cameraFor(name: string, aspect: number) {
   return cam
 }
 
-new GLTFLoader().load(`/models/variants/gatta-${variant}.glb`, (gltf) => {
+new GLTFLoader().setMeshoptDecoder(MeshoptDecoder).load(src, (gltf) => {
   toonify(gltf.scene)
+  const clips = gltf.animations.map((c) => c.name)
+  if (clipName) {
+    const clip = AnimationClip.findByName(gltf.animations, clipName)
+    if (!clip) throw new Error(`clip ${clipName} not in [${clips.join(', ')}]`)
+    const mixer = new AnimationMixer(gltf.scene)
+    mixer.clipAction(clip).play()
+    mixer.update(clip.duration * clipT)
+  }
+  if (blink) for (const n of ['Eye_L', 'Eye_R']) { const e = gltf.scene.getObjectByName(n); if (e) e.scale.y = Number(blink) }
   gltf.scene.traverse((o) => {
     if ((o as Mesh).isMesh) (o as Mesh).castShadow = true
   })
@@ -73,7 +88,7 @@ new GLTFLoader().load(`/models/variants/gatta-${variant}.glb`, (gltf) => {
     const g = (o as Mesh).geometry
     if ((o as Mesh).isMesh && g && o.name !== '__outline') tris += (g.index ? g.index.count : g.attributes.position!.count) / 3
   })
-  Object.assign(window, { __ready: true, __tris: tris })
+  Object.assign(window, { __ready: true, __tris: tris, __clips: clips })
 }, undefined, (e) => {
   Object.assign(window, { __error: String(e) })
 })

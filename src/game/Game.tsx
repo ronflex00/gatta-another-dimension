@@ -1,6 +1,7 @@
 import { Canvas, useThree } from '@react-three/fiber'
 import { Physics } from '@react-three/rapier'
 import { Suspense, useEffect } from 'react'
+import { preloadAvatar } from './avatar/GltfAvatar'
 import { CameraRig } from './camera/CameraRig'
 import { orbit } from './camera/orbit'
 import { useMouseLook } from './camera/useMouseLook'
@@ -8,6 +9,9 @@ import { Player } from './player/Player'
 import { playerState } from './player/playerState'
 import { TestLevel } from './world/TestLevel'
 import { zones } from './world/layout'
+
+// Start streaming the avatar as soon as the 3D chunk arrives (the intro is still on screen).
+preloadAvatar()
 
 /** `?debug` exposes runtime state for Playwright checks and console inspection. */
 function DebugHandle() {

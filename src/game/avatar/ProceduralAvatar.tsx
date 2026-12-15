@@ -58,7 +58,7 @@ export function ProceduralAvatar() {
   })
 
   return (
-    <group ref={body}>
+    <group ref={body} name="ProceduralAvatar">
       {/* legs: pivot at the hips */}
       <group ref={legL} position={[-0.11, 0.86, 0]}>
         <Part geo="capsule" color={CARGO} position={[0, -0.42, 0]} scale={[0.15, 0.48, 0.15]} />

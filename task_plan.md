@@ -4,10 +4,10 @@
 A desktop browser 3D portfolio. It is an original anime/cel-shaded urban district, explored in third person by a code-generated avatar of Gatta. It has a GATTA STREETBALL court with a "5 SHOTS CHALLENGE" mini-game, animated React overlays for the portfolio content, a recruiter mode and a mobile fallback page. It targets ~60 FPS.
 
 ## Next Step
-Gatta picks V1, V2 or V3. Then: armature + skinning in build_avatar.py, Idle/Walk/Run in place, lock secondary motion (per-vertex root→tip weight), export, runtime loader with crossfades + procedural fallback.
+Phase 2 is delivered and committed locally. WAIT for Gatta's "go" (and his in-game feel review with npm run dev) before starting Phase 3 (world).
 
 ## Current Phase
-Phase 2: the 3 variants are done; WAITING for Gatta's choice before rig and animation
+Phase 2 complete (V2 rigged and animated, integrated); STOP, waiting for Gatta's go for Phase 3
 
 ## Context change (2026-12-14)
 The GitHub repo `ronflex00/gatta-another-dimension` was empty, and no copy of the earlier code (sprints 3A–4C) exists on this machine. Gatta chose to **restart from zero**. The brief's Phases 1–5 are therefore shifted by one, and a new **Phase 1 — Socle** builds the foundation that the brief assumed already existed (controls, camera, intro, HUD, Esc menu, overlays, recruiter mode, mobile page).
@@ -41,15 +41,17 @@ The GitHub repo `ronflex00/gatta-another-dimension` was empty, and no copy of th
 - [x] docs/art/avatar-style.md (create-game-assets)
 - [x] build_avatar.py generates V1/V2/V3 within budget (17.1k / 19.8k / 18.0k tris, locks 5.0k, GLB ~0.4 MB)
 - [x] Turnarounds rendered with the runtime look (toon + outline) and reviewed; fixed arches/spikes, feminine face, pelvis panel, floating collar, tee poking through
-- [ ] STOP: Gatta's choice
-- [ ] Generation script (Path A: `tools/blender/build_avatar.py` headless; Path B: `tools/avatar/*.ts` SkinnedMesh + code skeleton + distance weights, cached to GLB via GLTFExporter)
-- [ ] Toon material (3-step gradient map) + inverted-hull outline; blink
-- [ ] Clips exactly named: Idle, Walk, Run (+ BasketballIdle, Dribble, AimShot, Shoot, Celebrate, which can wait until Phase 5); in place, clean loops, origin at feet
-- [ ] gltf-transform optimisation; budget ≤15k tris, ≤3 MB
-- [ ] Integration in `src/game/avatar/` with characterConfig, speed-based crossfades, automatic fallback to the procedural avatar
-- [ ] docs/character-pipeline.md
-- [ ] Tests: GLB loads, clips present by name, fallback when the file is missing, clip selection by speed; screenshots front/side/back, idle/walk/run
-- **Status:** pending
+- [x] Gatta's choice: V2 (2026-12-14)
+- [x] Path A: rig (21 bones) + skinning + clips Idle/Walk/Run in build_avatar.py (`--rig`), NLA export at 30 fps
+- [x] Weight fixes found on posed renders: sleeve webbing (garment distance weights), tee poking through (copies bomber weights), arm swing order (Euler YXZ)
+- [x] Toon + outline (existing toonify), blink (eye bone scale), lock sway shader (toon + outline)
+- [x] gltf-transform meshopt: 808 KB → 188 KB; 19,834 tris (budget 20k from the Phase 2 brief), locks 5,040
+- [x] Integration: characterConfig, locomotion with hysteresis, crossfades with gait phase sync, timeScale from measured natural speeds, AvatarSlot + AvatarBoundary fallback
+- [x] `npm run assets:build` = Blender + gltf-transform + gait measurement (reproducible)
+- [x] docs/character-pipeline.md, ASSETS_LICENSES updated
+- [x] Tests: GLB contract (7), locomotion, blink, lock sway, slot/boundary; e2e idle/walk/run + fallback; in-game captures
+- Deferred: clips BasketballIdle, Dribble, AimShot, Shoot, Celebrate → Phase 5. Polish options still open: blocky shoes, mitten hands.
+- **Status:** complete
 
 ### Phase 3: World "Urban Rebellion" (brief's Phase 2)
 - [ ] Layout (level-design): central plaza, 2–3 streets/alleys, one landmark building per portfolio section, natural path to the court

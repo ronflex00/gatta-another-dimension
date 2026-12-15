@@ -1,0 +1,110 @@
+// @vitest-environment node
+/// <reference types="node" />
+import { readFileSync } from 'node:fs'
+import { resolve } from 'node:path'
+import { AnimationMixer, Mesh, SkinnedMesh, Vector3, type Object3D } from 'three'
+import { GLTFLoader, type GLTF } from 'three/addons/loaders/GLTFLoader.js'
+import { MeshoptDecoder } from 'three/addons/libs/meshopt_decoder.module.js'
+import { beforeAll, describe, expect, it } from 'vitest'
+import { AVATAR } from './characterConfig'
+
+/** Contract between the Blender generator and the runtime, checked on the shipped file. */
+let gltf: GLTF
+const file = resolve(process.cwd(), 'public', AVATAR.url.replace(/^\//, ''))
+
+beforeAll(async () => {
+  const buf = readFileSync(file)
+  await MeshoptDecoder.ready
+  gltf = await new GLTFLoader().setMeshoptDecoder(MeshoptDecoder)
+    .parseAsync(buf.buffer.slice(buf.byteOffset, buf.byteOffset + buf.byteLength), '')
+})
+
+const meshes = (root: Object3D) => {
+  const out: Mesh[] = []
+  root.traverse((o) => { if (o instanceof Mesh) out.push(o) })
+  return out
+}
+
+describe('avatar GLB', () => {
+  it('weighs at most 3 MB', () => {
+    expect(readFileSync(file).byteLength).toBeLessThanOrEqual(3 * 1024 * 1024)
+  })
+
+  it('has the Idle, Walk and Run clips', () => {
+    const names = gltf.animations.map((c) => c.name)
+    for (const clip of Object.values(AVATAR.clips)) expect(names).toContain(clip)
+  })
+
+  it('is fully skinned, with eye bones for the blink', () => {
+    const all = meshes(gltf.scene)
+    expect(all.length).toBeGreaterThan(0)
+    expect(all.every((m) => m instanceof SkinnedMesh)).toBe(true)
+    for (const bone of AVATAR.eyeBones) expect(gltf.scene.getObjectByName(bone)).toBeTruthy()
+  })
+
+  it('stays within 20k triangles, locks within 6k', () => {
+    let total = 0
+    let locks = 0
+    for (const m of meshes(gltf.scene)) {
+      const g = m.geometry
+      const tris = (g.index ? g.index.count : g.attributes.position!.count) / 3
+      total += tris
+      if ((m.material as { name: string }).name === AVATAR.lockMaterial) locks += tris
+    }
+    expect(total).toBeLessThanOrEqual(20000)
+    expect(locks).toBeGreaterThan(0)
+    expect(locks).toBeLessThanOrEqual(6000)
+  })
+
+  it('carries the per-vertex lock attributes used by the sway shader', () => {
+    const lock = meshes(gltf.scene).find((m) => (m.material as { name: string }).name === AVATAR.lockMaterial)!
+    const t = lock.geometry.getAttribute('_lockt')
+    expect(t).toBeTruthy()
+    expect(lock.geometry.getAttribute('_lockphase')).toBeTruthy()
+    let max = 0
+    for (let i = 0; i < t.count; i++) max = Math.max(max, t.getX(i))
+    expect(max).toBeCloseTo(1, 1)
+  })
+
+  it('stands on the ground and faces +Z, like the fallback avatar', () => {
+    const toe = new Vector3()
+    const heel = new Vector3()
+    gltf.scene.updateMatrixWorld(true)
+    gltf.scene.getObjectByName('Foot_L')!.getWorldPosition(heel)
+    const foot = gltf.scene.getObjectByName('Foot_L')!
+    foot.localToWorld(toe.set(0, 0.1, 0)) // bone axis points from ankle to toe
+    expect(heel.y).toBeGreaterThan(0)
+    expect(heel.y).toBeLessThan(0.15)
+    expect(toe.z).toBeGreaterThan(heel.z)
+  })
+
+  it('declares natural speeds that match the planted foot in each gait (no foot sliding)', () => {
+    for (const state of ['Walk', 'Run'] as const) {
+      const clip = gltf.animations.find((c) => c.name === AVATAR.clips[state])!
+      const mixer = new AnimationMixer(gltf.scene)
+      mixer.clipAction(clip).play()
+      const feet = ['Foot_L', 'Foot_R'].map((n) => gltf.scene.getObjectByName(n)!)
+      const n = 240
+      const dt = clip.duration / n
+      const samples: Vector3[][] = []
+      mixer.update(0)
+      for (let i = 0; i <= n; i++) {
+        gltf.scene.updateMatrixWorld(true)
+        samples.push(feet.map((f) => f.getWorldPosition(new Vector3())))
+        mixer.update(dt)
+      }
+      const minY = Math.min(...samples.flat().map((p) => p.y))
+      let dist = 0
+      let time = 0
+      for (let i = 1; i < samples.length; i++) {
+        const k = samples[i]![0]!.y <= samples[i]![1]!.y ? 0 : 1
+        const dz = samples[i]![k]!.z - samples[i - 1]![k]!.z
+        if (samples[i]![k]!.y < minY + 0.03 && dz < 0) { dist -= dz; time += dt }
+      }
+      mixer.stopAllAction()
+      mixer.uncacheRoot(gltf.scene)
+      const measured = dist / time
+      expect(Math.abs(measured - AVATAR.naturalSpeed[state]) / measured).toBeLessThan(0.1)
+    }
+  })
+})

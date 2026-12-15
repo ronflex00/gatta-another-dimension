@@ -13,7 +13,8 @@ const TOON_PREFIX = 'toon_'
 /** Small, already-dark face details: an outline would only thicken them. */
 const NO_OUTLINE_PREFIX = 'toon_face_'
 
-const outlineMaterial = (() => {
+/** Inverted-hull outline material (back faces pushed out along the normal). */
+export function createOutlineMaterial(): MeshBasicMaterial {
   const m = new MeshBasicMaterial({ color: colors.ink, side: BackSide })
   m.name = 'outline'
   m.onBeforeCompile = (shader) => {
@@ -23,7 +24,9 @@ const outlineMaterial = (() => {
     )
   }
   return m
-})()
+}
+
+const outlineMaterial = createOutlineMaterial()
 
 /**
  * Converts the GLB's flat toon_* materials into 3-step MeshToonMaterials (one per name) and

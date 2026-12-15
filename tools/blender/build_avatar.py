@@ -28,6 +28,7 @@ def parse_args():
     p.add_argument("--variant", default="all", choices=["v1", "v2", "v3", "all"])
     p.add_argument("--out-dir", default="public/models/variants")
     p.add_argument("--save-blend", action="store_true")
+    p.add_argument("--rig", action="store_true", help="skin + animate (Idle/Walk/Run) the variant")
     return p.parse_args(argv)
 
 
@@ -193,11 +194,13 @@ def tube(bm, pts, radius_fn, sides=6, twist=0.0, flatten=1.0, cap_tip=True):
     for i in range(n - 1):
         for j in range(sides):
             bm.faces.new((rings[i][j], rings[i][(j + 1) % sides], rings[i + 1][(j + 1) % sides], rings[i + 1][j]))
+    tip = None
     if cap_tip:
         tip = bm.verts.new(pts[-1] + tangents[-1] * radius_fn(1.0) * 0.9)
         for j in range(sides):
             bm.faces.new((rings[-1][j], rings[-1][(j + 1) % sides], tip))
     # root end stays open: it is buried in the scalp
+    return rings, tip
 
 
 def tube_obj(name, pts, radius, material, sides=6, flatten=1.0):
@@ -214,6 +217,7 @@ def look_rot(normal):
 
 # ---------------------------------------------------------------------------- body landmarks
 
+EYE_ANCHORS = {}
 HEAD_C = Vector((0, 0, 1.635))
 HEAD_R = Vector((0.104, 0.114, 0.128))  # half extents x (width), y (depth), z (height)
 SHOULDER = Vector((0.20, 0.0, 1.39))
@@ -273,6 +277,7 @@ def build_face(head_bvh):
     for side in (1, -1):
         x = 0.044 * side
         p, n = surface(head_bvh, (x, -1, EYE_Z), (0, 1, 0))
+        EYE_ANCHORS[side] = Vector((x, p.y - 0.004, EYE_Z + 0.017))
         rot = look_rot(n)
         tilt = Matrix.Rotation(-0.08 * side, 4, n).to_quaternion() @ rot
         ellipsoid(f"Face_EyeWhite_{side}", p + n * 0.0012, (0.029, 0.006, 0.019), white, tilt)
@@ -393,6 +398,8 @@ def keep_out(p, head_bvh, margin):
 def build_locks(head_bvh, seed=7, count=40):
     rng = random.Random(seed)
     bm = bmesh.new()
+    lay_t = bm.verts.layers.float.new("_LOCKT")
+    lay_ph = bm.verts.layers.float.new("_LOCKPHASE")
     roots = lock_roots(count, rng)
     stats = {"locks": len(roots)}
     for i, (root, theta) in enumerate(roots):
@@ -439,7 +446,15 @@ def build_locks(head_bvh, seed=7, count=40):
             bulge = 1 + 0.13 * math.sin(t * math.pi * bumps + phase)
             return r0 * taper * bulge
 
-        tube(bm, pts, radius, sides=6, twist=rng.uniform(-2.5, 2.5), flatten=flatten)
+        rings, tip = tube(bm, pts, radius, sides=6, twist=rng.uniform(-2.5, 2.5), flatten=flatten)
+        lphase = rng.random()
+        for k, rv in enumerate(rings):
+            for v in rv:
+                v[lay_t] = k / (len(rings) - 1)
+                v[lay_ph] = lphase
+        if tip is not None:
+            tip[lay_t] = 1.0
+            tip[lay_ph] = lphase
     bmesh.ops.recalc_face_normals(bm, faces=bm.faces)
     obj_from_bmesh("Locks", bm, mat("locks", LOCKS))
     return stats
@@ -677,6 +692,326 @@ def outfit_v3():
 
 OUTFITS = {"v1": outfit_v1, "v2": outfit_v2, "v3": outfit_v3}
 
+# ---------------------------------------------------------------------------- rig
+
+def bone_table():
+    """name -> (head, tail, parent). Armature space = Blender world (Z up, facing -Y)."""
+    t = {
+        "Hips": ((0, 0, 0.92), (0, 0, 1.02), None),
+        "Spine": ((0, 0, 1.02), (0, 0, 1.2), "Hips"),
+        "Chest": ((0, 0, 1.2), (0, 0, 1.39), "Spine"),
+        "Neck": ((0, 0.01, 1.40), (0, 0.012, 1.53), "Chest"),
+        "Head": ((0, 0.012, 1.53), (0, 0.012, 1.76), "Neck"),
+    }
+    for sfx, sx in (("L", 1), ("R", -1)):
+        m = lambda v: (v[0] * sx, v[1], v[2])
+        t[f"Shoulder_{sfx}"] = (m((0.03, 0, 1.38)), m((SHOULDER.x, 0, SHOULDER.z)), "Chest")
+        t[f"UpperArm_{sfx}"] = (m(tuple(SHOULDER)), m(tuple(ELBOW)), f"Shoulder_{sfx}")
+        t[f"LowerArm_{sfx}"] = (m(tuple(ELBOW)), m(tuple(WRIST)), f"UpperArm_{sfx}")
+        t[f"Hand_{sfx}"] = (m(tuple(WRIST)), m((0.538, -0.008, 0.865)), f"LowerArm_{sfx}")
+        t[f"UpperLeg_{sfx}"] = (m((0.098, 0, 0.92)), m((0.11, -0.005, 0.48)), "Hips")
+        t[f"LowerLeg_{sfx}"] = (m((0.11, -0.005, 0.48)), m((0.115, 0, 0.1)), f"UpperLeg_{sfx}")
+        t[f"Foot_{sfx}"] = (m((0.115, 0, 0.1)), m((0.115, -0.13, 0.03)), f"LowerLeg_{sfx}")
+        a = EYE_ANCHORS[sx]
+        # points up: scaling its Y axis squashes the eye onto the upper lash line (blink)
+        t[f"Eye_{sfx}"] = (tuple(a), (a.x, a.y, a.z + 0.03), "Head")
+    return t
+
+
+def build_armature():
+    arm_data = bpy.data.armatures.new("GattaRig")
+    arm = link(bpy.data.objects.new("GattaRig", arm_data))
+    bpy.context.view_layer.objects.active = arm
+    bpy.ops.object.mode_set(mode="EDIT")
+    table = bone_table()
+    for name, (h, tl, _) in table.items():
+        b = arm_data.edit_bones.new(name)
+        b.head = h
+        b.tail = tl
+        b.roll = 0
+    for name, (_, _, parent) in table.items():
+        if parent:
+            arm_data.edit_bones[name].parent = arm_data.edit_bones[parent]
+    bpy.ops.object.mode_set(mode="OBJECT")
+    return arm
+
+
+def seg_dist(p, a, b):
+    a, b = Vector(a), Vector(b)
+    ab = b - a
+    t = max(0.0, min(1.0, (p - a).dot(ab) / ab.length_squared))
+    return (p - (a + ab * t)).length
+
+
+SIDE_TORSO = ["Hips", "Spine", "Chest", "Neck", "Shoulder_L", "Shoulder_R", "UpperArm_L", "UpperArm_R", "LowerArm_L", "LowerArm_R"]
+
+
+def weight_rule(name):
+    """('rigid', bone) | ('rigid_side', fmt) | ('heat', allowed) | ('dist', allowed)."""
+    if name.startswith(("Face_EyeWhite", "Face_Iris", "Face_Pupil", "Face_Shine", "Face_Lash")):
+        return ("rigid", "Eye_L" if name.endswith("_1") else "Eye_R")
+    if name.startswith(("Head", "Scalp", "Locks", "Ear_", "Face_")):
+        return ("rigid", "Head")
+    if name == "Neck":
+        return ("dist", ["Chest", "Neck", "Head"])
+    if name.startswith("Hand_"):
+        s = name[-1]
+        return ("dist", [f"LowerArm_{s}", f"Hand_{s}"])
+    if name.startswith("Acc_Ring"):
+        return ("rigid", "Hand_R")
+    if name.startswith("Shoes_"):
+        return ("dist_side", ["LowerLeg_{s}", "Foot_{s}", "Foot_{s}"])
+    if name.startswith("Bottom_Cuff"):
+        return ("rigid_side", "LowerLeg_{s}")
+    if name.startswith(("Top_Cuff", "Top_CuffStripe")):
+        return ("rigid_side", "LowerArm_{s}")
+    if name.startswith(("Top_Collar", "Acc_Chain")):
+        return ("dist", ["Chest", "Neck"])
+    if name.startswith(("Top_Hem",)):
+        return ("dist", ["Hips", "Spine"])
+    if name.startswith("Top_TeeGraphic"):
+        return ("rigid", "Chest")
+    if name.startswith("Top_"):
+        return ("garment",)
+    if name.endswith("_Pelvis"):
+        return ("heat", ["Hips", "UpperLeg_L", "UpperLeg_R"])
+    if name.startswith("Bottom_"):
+        s = "L" if name.endswith("_L") else "R"
+        return ("heat", ["Hips", f"UpperLeg_{s}", f"LowerLeg_{s}"])
+    return ("dist", ["Hips", "Spine", "Chest"])
+
+
+def side_ok(bone, x):
+    if bone.endswith("_L"):
+        return x > -0.03
+    if bone.endswith("_R"):
+        return x < 0.03
+    return True
+
+
+def assign_weights(ob, arm):
+    table = bone_table()
+    rule = weight_rule(ob.name)
+    groups = {b: ob.vertex_groups.get(b) or ob.vertex_groups.new(name=b) for b in table}
+    me = ob.data
+    kind = rule[0]
+
+    def dist_weights(p, bones, power=4.0):
+        ws = []
+        for b in bones:
+            if not side_ok(b, p.x):
+                continue
+            h, t, _ = table[b]
+            ws.append((b, 1.0 / (seg_dist(p, h, t) + 0.01) ** power))
+        ws.sort(key=lambda kv: -kv[1])
+        ws = ws[:3]
+        tot = sum(w for _, w in ws) or 1
+        return [(b, w / tot) for b, w in ws]
+
+    if kind == "heat":
+        allowed = set(rule[1])
+        for v in me.vertices:
+            p = v.co
+            ws = [(ob.vertex_groups[g.group].name, g.weight) for g in v.groups]
+            ws = [(b, w) for b, w in ws if b in allowed and side_ok(b, p.x) and w > 0.01]
+            for g in list(v.groups):
+                ob.vertex_groups[g.group].remove([v.index])
+            if not ws:
+                ws = dist_weights(p, [b for b in allowed])
+            tot = sum(w for _, w in ws) or 1
+            for b, w in ws:
+                groups[b].add([v.index], w / tot, "REPLACE")
+        return
+    for v in me.vertices:
+        p = v.co
+        s = "L" if p.x >= 0 else "R"
+        if kind == "rigid":
+            groups[rule[1]].add([v.index], 1.0, "REPLACE")
+        elif kind == "rigid_side":
+            groups[rule[1].format(s=s)].add([v.index], 1.0, "REPLACE")
+        elif kind == "dist":
+            for b, w in dist_weights(p, rule[1]):
+                groups[b].add([v.index], w, "REPLACE")
+        elif kind == "garment":
+            # Heat weights left the sleeve underside on the chest (webbing once the arms drop):
+            # past the shoulder only the arm chain may pull, inside it the torso blends in.
+            # Inside |x| < 0.17 only the torso pulls, so stacked layers (tee under bomber) move as one.
+            ax = abs(p.x)
+            bones = ["Hips", "Spine", "Chest"] if ax < SHOULDER.x + 0.03 else []
+            if ax > 0.17 and not ob.name.startswith("Top_Tee"):
+                bones += [f"Shoulder_{s}", f"UpperArm_{s}", f"LowerArm_{s}"]
+            if ax < 0.12 and p.z > 1.36:
+                bones += ["Neck"]
+            for b, w in dist_weights(p, bones, power=6.0):
+                groups[b].add([v.index], w, "REPLACE")
+        elif kind == "dist_side":
+            for b, w in dist_weights(p, [x.format(s=s) for x in rule[1]], power=6.0):
+                groups[b].add([v.index], w, "REPLACE")
+
+
+# An inner garment copies the weights of the closest vertex of the layer over it, so both
+# deform identically and the inner one cannot poke through when the torso twists.
+INNER_LAYERS = {"Top_Tee": "Top_Bomber", "Top_Hoodie": "Top_TechJacket"}
+
+
+def copy_nearest_weights(inner, outer):
+    from mathutils.kdtree import KDTree
+    kd = KDTree(len(outer.data.vertices))
+    for v in outer.data.vertices:
+        kd.insert(v.co, v.index)
+    kd.balance()
+    names = {g.index: g.name for g in outer.vertex_groups}
+    for g in list(inner.vertex_groups):
+        inner.vertex_groups.remove(g)
+    groups = {}
+    for v in inner.data.vertices:
+        _, idx, _ = kd.find(v.co)
+        for g in outer.data.vertices[idx].groups:
+            name = names[g.group]
+            grp = groups.get(name) or groups.setdefault(name, inner.vertex_groups.new(name=name))
+            grp.add([v.index], g.weight, "REPLACE")
+
+
+def rig_character():
+    """Bake modifiers, build the armature, skin everything, join into one skinned mesh."""
+    meshes = [o for o in bpy.context.scene.objects if o.type == "MESH"]
+    baked = [bake(o) if o.modifiers else o for o in meshes]
+    for o in baked:  # apply object transforms (scaled hem rings)
+        o.data.transform(o.matrix_world)
+        o.matrix_world = Matrix()
+    arm = build_armature()
+    heat = [o for o in baked if weight_rule(o.name)[0] == "heat"]
+    bpy.ops.object.select_all(action="DESELECT")
+    for o in heat:
+        o.select_set(True)
+    arm.select_set(True)
+    bpy.context.view_layer.objects.active = arm
+    bpy.ops.object.parent_set(type="ARMATURE_AUTO")
+    for o in baked:
+        if o not in heat:
+            o.parent = arm
+            mod = o.modifiers.new("Armature", "ARMATURE")
+            mod.object = arm
+        assign_weights(o, arm)
+    by_name = {o.name: o for o in baked}
+    for inner, outer in INNER_LAYERS.items():
+        if inner in by_name and outer in by_name:
+            copy_nearest_weights(by_name[inner], by_name[outer])
+    bpy.ops.object.select_all(action="DESELECT")
+    for o in baked:
+        o.select_set(True)
+    body = next(o for o in baked if o.name == "Head")
+    bpy.context.view_layer.objects.active = body
+    bpy.ops.object.join()
+    body.name = "Gatta"
+    body.data.name = "Gatta"
+    return arm, body
+
+
+# ---------------------------------------------------------------------------- animation
+
+FPS = 30
+CLIPS = {"Idle": 3.0, "Walk": 0.76, "Run": 0.64}
+
+
+def pose_fn(clip):
+    """Returns f(phase) -> {bone: (euler_xyz in armature axes), 'Hips_loc': Vector}.
+    Signs (character faces -Y): leg/arm forward = -X rotation, knee bend = +X,
+    elbow bend = -X, torso lean forward = +X. Arms are lowered from the A-pose about Y."""
+    def base():
+        return {
+            "UpperArm_L": [0, 0.5, 0], "UpperArm_R": [0, -0.5, 0],
+            "LowerArm_L": [-0.18, 0, 0], "LowerArm_R": [-0.18, 0, 0],
+        }
+
+    if clip == "Idle":
+        def f(ph):
+            r = base()
+            b = math.sin(ph)
+            r["Chest"] = [0.02 * b, 0, 0]
+            r["Spine"] = [0, 0.012 * math.sin(ph * 0.5 + 1), 0]
+            r["Head"] = [-0.02 * b, 0, 0.04 * math.sin(ph * 0.5)]
+            r["UpperArm_L"][1] += 0.025 * b
+            r["UpperArm_R"][1] -= 0.025 * b
+            r["Hips_loc"] = Vector((0.006 * math.sin(ph * 0.5), 0, -0.004 + 0.003 * b))
+            for sfx, sx in (("L", 1), ("R", -1)):
+                r[f"UpperLeg_{sfx}"] = [0, 0, 0]
+                r[f"LowerLeg_{sfx}"] = [0.03, 0, 0]
+            return r
+        return f
+
+    run = clip == "Run"
+    thigh = 0.78 if run else 0.58
+    knee_amp = 1.35 if run else 0.75
+    arm_amp = 0.75 if run else 0.38
+    lean = 0.2 if run else 0.05
+    bob = 0.045 if run else 0.025
+
+    def f(ph):
+        r = base()
+        for sfx, sx, off in (("L", 1, 0.0), ("R", -1, math.pi)):
+            q = ph + off
+            a = -thigh * math.sin(q)  # negative = forward
+            swing = max(0.0, math.cos(q))  # leg travelling forward
+            knee = (0.1 if not run else 0.25) + knee_amp * swing ** 1.4
+            r[f"UpperLeg_{sfx}"] = [a - (0.15 if run else 0.0) * swing, 0, 0]
+            r[f"LowerLeg_{sfx}"] = [knee, 0, 0]
+            r[f"Foot_{sfx}"] = [-(a + knee) * 0.55 + 0.25 * max(0.0, -math.cos(q)) * (1 if run else 0.6), 0, 0]
+            # opposite arm
+            r[f"UpperArm_{sfx}"][0] += arm_amp * math.sin(q)
+            r[f"LowerArm_{sfx}"][0] += -(1.1 if run else 0.2) - 0.25 * max(0.0, -math.sin(q))
+        r["Hips"] = [0, 0.04 * math.sin(ph), 0.09 * math.sin(ph)]
+        r["Spine"] = [lean * 0.5, 0, -0.07 * math.sin(ph)]
+        r["Chest"] = [lean * 0.5, 0, -0.06 * math.sin(ph)]
+        r["Head"] = [-lean * 0.6, 0, 0.05 * math.sin(ph)]
+        r["Hips_loc"] = Vector((0, 0, -bob * 0.6 + bob * math.cos(2 * ph)))
+        return r
+    return f
+
+
+def make_actions(arm):
+    from mathutils import Euler
+    scene = bpy.context.scene
+    scene.render.fps = FPS  # glTF times = frame / scene fps
+    scene.render.fps_base = 1.0
+    pb = arm.pose.bones
+    rest = {b.name: b.matrix_local.to_quaternion() for b in arm.data.bones}
+    rest3 = {b.name: b.matrix_local.to_3x3() for b in arm.data.bones}
+    for b in pb:
+        b.rotation_mode = "QUATERNION"
+    arm.animation_data_create()
+    actions = []
+    for clip, dur in CLIPS.items():
+        act = bpy.data.actions.new(clip)
+        arm.animation_data.action = act
+        f = pose_fn(clip)
+        frames = round(dur * FPS)
+        step = 2
+        for fr in list(range(0, frames, step)) + [frames]:
+            ph = (fr / frames) * math.tau
+            pose = f(ph)
+            for b in pb:
+                e = pose.get(b.name)
+                # YXZ: lower the arm from the A-pose first (Y), then swing it in the sagittal plane (X)
+                q = Euler(e, "YXZ").to_quaternion() if e else Euler((0, 0, 0)).to_quaternion()
+                rr = rest[b.name]
+                b.rotation_quaternion = rr.inverted() @ q @ rr
+                b.keyframe_insert("rotation_quaternion", frame=fr)
+            hl = pose.get("Hips_loc", Vector((0, 0, 0)))
+            pb["Hips"].location = rest3["Hips"].inverted() @ hl
+            pb["Hips"].keyframe_insert("location", frame=fr)
+        act.use_fake_user = True
+        actions.append(act)
+        track = arm.animation_data.nla_tracks.new()
+        track.name = clip
+        track.strips.new(clip, 0, act)
+        arm.animation_data.action = None
+    for b in pb:
+        b.rotation_quaternion = (1, 0, 0, 0)
+        b.location = (0, 0, 0)
+    return actions
+
+
 # ---------------------------------------------------------------------------- build / export
 
 def tri_counts():
@@ -691,7 +1026,7 @@ def tri_counts():
     return counts
 
 
-def build_variant(key, out_dir, save_blend=False):
+def build_variant(key, out_dir, save_blend=False, rig=False):
     reset_scene()
     head_bvh = build_head()
     build_face(head_bvh)
@@ -700,11 +1035,18 @@ def build_variant(key, out_dir, save_blend=False):
     lock_stats = build_locks(head_bvh)
     OUTFITS[key]()
     counts = tri_counts()
+    if rig:
+        arm, body = rig_character()
+        make_actions(arm)
     total = sum(counts.values())
     locks = counts.get("Locks", 0)
     os.makedirs(out_dir, exist_ok=True)
-    path = os.path.join(out_dir, f"gatta-{key}.glb")
-    bpy.ops.export_scene.gltf(filepath=path, export_format="GLB", export_apply=True, export_yup=True)
+    path = os.path.join(out_dir, f"gatta-{key}{'-rigged' if rig else ''}.glb")
+    opts = dict(filepath=path, export_format="GLB", export_apply=True, export_yup=True)
+    if rig:
+        opts.update(export_attributes=True, export_skins=True, export_animations=True,
+                    export_animation_mode="NLA_TRACKS", export_force_sampling=True, export_def_bones=False)
+    bpy.ops.export_scene.gltf(**opts)
     if save_blend:
         bpy.ops.wm.save_as_mainfile(filepath=os.path.join(out_dir, f"gatta-{key}.blend"))
     report = {"variant": key, "glb": path, "bytes": os.path.getsize(path), "triangles": total,
@@ -717,7 +1059,7 @@ def build_variant(key, out_dir, save_blend=False):
 def main():
     args = parse_args()
     keys = ["v1", "v2", "v3"] if args.variant == "all" else [args.variant]
-    reports = [build_variant(k, args.out_dir, args.save_blend) for k in keys]
+    reports = [build_variant(k, args.out_dir, args.save_blend, args.rig) for k in keys]
     bad = [r for r in reports if r["triangles"] > 20000 or r["lock_triangles"] > 6000 or r["bytes"] > 3 * 1024 * 1024]
     if bad:
         print("AVATAR_BUDGET_FAIL " + json.dumps(bad))

@@ -98,3 +98,21 @@
 - **Senegal at Parcours** (senegal.ts, tested against the reference drawing): flag on a mast in the plaza corner and a smaller one on the facade, both waving in the vertex shader; DAKAR → BORDEAUX mural on the plaza-sw wall (dotted route, plane, French flag smaller on the Bordeaux side, dates from portfolio.ts with « À CONFIRMER »); baobab replacing the plaza tree; wax-inspired generated awning on Parcours; car rapide parked on the west street.
 - **Personal touches** (personal.ts): GATTA tag on the alley dumpster, a main-street roller shutter and the back of the court sign; « RECHERCHE ALTERNANCE » poster next to Contact with its own E prompt (opens CV & Contact); arcade cabinet, speakers + boombox + American football, easel outside Loisirs; LED ticker of the project titles near Projets; easter egg: a ginger cat asleep on crates at the alley's dead end, which wakes and watches the player.
 - Zones can now share a section (`key`); district/e2e tests updated.
+
+## Session: 2026-12-15 (Phase 4, court and ball)
+- **Court** (court.ts, FIBA dimensions tested): half-court 15 × 14 m in the fenced lot, blue floor with apron, red key, cream lines 5 cm (key, free-throw circle with its dashed half, 3-point arc and corners, restricted arc, half centre circle). Benches on both sides. GATTA graffiti on the wall behind the hoop and on the floor at midcourt; the GATTA STREETBALL arch is unchanged.
+- **Floodlights:** four real spot lights from the mast heads (the court was too dark in Phase 3).
+- **Hoop:** padded pole behind the baseline, arm and brace, backboard with the shooter's square, rim (torus), net of line segments swaying in the vertex shader.
+- **Ball:** Ø 0.24 m on a rack at the top of the arc, baked pebbled orange with black seams, toon + ink outline. E point in front of it: the prompt « Ballon · 5 SHOTS »; E shows a note (mini-game in Phase 5), no overlay.
+- `InteractId` = section or 'ball'; store `interact()` and `note`.
+- e2e phase4.spec: 4 spot lights, ball prompt, E note without dialog, net moves (pixel diff on the net's screen rect; checked to fail when the sway is zeroed), < 150 calls, no console error.
+
+### Test Results (fresh run 2026-12-15, after the last edit)
+| Test | Expected | Actual | Status |
+|------|----------|--------|--------|
+| npm run typecheck | exit 0 | exit 0 | ✔ |
+| npm test | all pass | 287/287, 32 files | ✔ |
+| npm run build | exit 0 | exit 0; Game chunk 1,146.8 kB gz (lazy) | ✔ |
+| npx playwright test | all pass | 7/7 (workers: 1) | ✔ |
+| measure-perf (real GPU) | < 150 calls | max 96 calls; 703–1076 fps depending on view and run | ✔ |
+| feel / FPS in `npm run dev` on Gatta's side | — | NOT CHECKED BY ME | ⚠ |

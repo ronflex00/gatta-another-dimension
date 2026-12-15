@@ -40,6 +40,8 @@ const PX_PER_M = 64
 const ART_PX: Record<ArtKind, number> = { tag: 128, poster: 256, car: 128, canvas: 256, wax: 96 }
 /** The blank wall facing the plaza beside Parcours carries the DAKAR → BORDEAUX mural. */
 const JOURNEY_WALL = 'plaza-sw'
+/** The wall behind the hoop carries the GATTA signature. */
+const COURT_WALL = 'lot-n'
 const PALETTE = [colors.red, colors.yellow, colors.cyan, colors.cream, colors.ink, '#7d4bb3', '#f07a3c']
 /** Original words only: the project's name and its themes. */
 const TAGS = ['GATTA', 'REBEL', 'DIMENSION', 'DAKAR → BDX', '221', 'CODE', 'HOOP']
@@ -55,6 +57,7 @@ export function muralSpecs(): MuralSpec[] {
       id: `mural-${b.id}`, building: b.id, side: span.side, seed: b.seed * 31, pos, size: [w, h], rotY: ROT[span.side],
       pixels: [Math.round(w * PX_PER_M), Math.round(h * PX_PER_M)],
       art: b.id === JOURNEY_WALL ? 'journey' : 'auto',
+      ...(b.id === COURT_WALL ? { text: 'GATTA' } : {}),
     }
   })
   const decals = personalArt().map((a, i): MuralSpec => ({
@@ -117,7 +120,7 @@ export function muralShapes(m: MuralSpec): Shape[] {
   }
   // the tag, then paint drips below it
   const tagColor = rng.pick([colors.cream, colors.yellow, colors.red, colors.cyan])
-  shapes.push({ kind: 'tag', color: tagColor, outline: colors.ink, text: rng.pick(TAGS), size: rng.range(0.28, 0.42), tilt: rng.range(-0.12, 0.08), points: [[fx, fy]] })
+  shapes.push({ kind: 'tag', color: tagColor, outline: colors.ink, text: m.text ?? rng.pick(TAGS), size: rng.range(0.28, 0.42), tilt: rng.range(-0.12, 0.08), points: [[fx, fy]] })
   for (let k = rng.int(4, 8); k > 0; k--) {
     const x = clamp(fx + rng.range(-0.3, 0.3))
     const y = clamp(fy + rng.range(0.08, 0.18))

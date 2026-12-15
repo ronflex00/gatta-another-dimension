@@ -1,5 +1,6 @@
 import type { SectionId } from '../../data/portfolio'
 import type { Zone } from '../interaction/zones'
+import { BALL_ZONE } from './court'
 import { rect, type Rect } from './rect'
 
 /**
@@ -103,9 +104,10 @@ export const zones: readonly Zone[] = [
     return { id: l.section, x: l.door.x + n.x * DOOR_FRONT, z: l.door.z + n.z * DOOR_FRONT }
   }),
   { id: 'contact', key: 'contact-poster', x: POSTER.pos[0], z: 13.3 },
+  { id: 'ball', key: 'ball', x: BALL_ZONE.x, z: BALL_ZONE.z },
 ]
 
-/** Where the main street opens onto the court lot (the court itself arrives in Phase 4). */
+/** Where the main street opens onto the court lot. */
 export const COURT_GATE = { x: 0, z: -63 }
 
 /** Building footprints the player collides with (props add theirs in props.ts). */

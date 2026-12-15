@@ -337,6 +337,8 @@ export function personalArt(): ArtQuad[] {
     { id: 'tag-dumpster', art: 'tag', text: 'GATTA', pos: fixturePoint('dumpster', 0, 0.6, 0.506), size: [1.5, 0.62], rotY: 0 },
     { id: 'tag-shutter', art: 'tag', text: 'GATTA', pos: [-5.865, 1.5, -45.6], size: [3.4, 1.5], rotY: Q },
     { id: 'tag-court', art: 'tag', text: 'GATTA', pos: [0, 5.45, -60.99], size: [7.4, 1.1], rotY: Math.PI },
+    // painted on the court floor inside the centre half-circle, readable from the gate (lies flat: tilt 90°)
+    { id: 'tag-floor', art: 'tag', text: 'GATTA', pos: [0, 0.033, -66.72], size: [2.6, 0.8], rotY: 0, tilt: Q },
     { id: 'poster', art: 'poster', pos: POSTER.pos, size: POSTER.size, rotY: POSTER.rotY },
     ...[1, -1].map((side): ArtQuad => ({
       id: `car-${side > 0 ? 'right' : 'left'}`, art: 'car',

@@ -4,6 +4,8 @@ import type { BufferGeometry } from 'three'
 import { colors } from '../../design/tokens'
 import { toon } from '../render/toon'
 import { buildingParts, publicSpans, type Layer } from './buildingKit'
+import { courtBlockers, courtParts } from './court'
+import { Court } from './Court'
 import { courtLotBlockers, courtLotParts } from './courtLot'
 import { Decals } from './Decals'
 import { buildings, walkables, zones } from './district'
@@ -28,7 +30,7 @@ function Layers({ geos, cast }: { geos: Map<Layer, BufferGeometry>; cast: boolea
 /** The "Urban Rebellion" district: merged static buildings and ground, plus their colliders. */
 export function City() {
   const { city, ground } = useMemo(() => ({
-    city: mergeParts([...buildings.flatMap((b) => buildingParts(b, publicSpans(b, walkables))), ...courtLotParts(), ...personalParts()]),
+    city: mergeParts([...buildings.flatMap((b) => buildingParts(b, publicSpans(b, walkables))), ...courtLotParts(), ...courtParts(), ...personalParts()]),
     ground: mergeParts(groundParts(walkables)),
   }), [])
   const steps = useMemo(() => sidewalkSteps(walkables), [])
@@ -41,6 +43,7 @@ export function City() {
       <Props />
       <Life />
       <Personal />
+      <Court />
 
       <RigidBody type="fixed" colliders={false}>
         <CuboidCollider args={[120, 0.5, 120]} position={[0, -0.5, -30]} />
@@ -53,6 +56,9 @@ export function City() {
         })}
         {courtLotBlockers().map((r, i) => (
           <CuboidCollider key={`lot-${i}`} args={[(r.x1 - r.x0) / 2, 1.5, (r.z1 - r.z0) / 2]} position={[(r.x0 + r.x1) / 2, 1.5, (r.z0 + r.z1) / 2]} />
+        ))}
+        {courtBlockers().map((r, i) => (
+          <CuboidCollider key={`court-${i}`} args={[(r.x1 - r.x0) / 2, 1, (r.z1 - r.z0) / 2]} position={[(r.x0 + r.x1) / 2, 1, (r.z0 + r.z1) / 2]} />
         ))}
         {fixtures.flatMap((f) => f.colliders.map((c, i) => (
           <CuboidCollider key={`${f.id}-${i}`} args={[(c.rect.x1 - c.rect.x0) / 2, c.height / 2, (c.rect.z1 - c.rect.z0) / 2]}

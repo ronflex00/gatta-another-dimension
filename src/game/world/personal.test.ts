@@ -4,6 +4,7 @@ import { projects } from '../../data/portfolio'
 import { INTERACT_RADIUS } from '../interaction/zones'
 import { allBlockers } from './blockers'
 import { FLOOR_CLEAR_HEIGHT, type Part } from './buildingKit'
+import { courtBlockers } from './court'
 import { courtLotBlockers } from './courtLot'
 import { CAPSULE_RADIUS, COURT_GATE, SPAWN_XZ, buildings, landmarks, walkables, zones } from './district'
 import { npcBlockers } from './life'
@@ -66,7 +67,7 @@ describe('personal touches: placement', () => {
   it('adds its footprints to the player blockers', () => {
     const all = allBlockers()
     for (const r of fixtureBlockers()) expect(all).toContainEqual(r)
-    expect(all.length).toBe(fixtureBlockers().length + propBlockers().length + courtLotBlockers().length + buildings.length)
+    expect(all.length).toBe(fixtureBlockers().length + propBlockers().length + courtLotBlockers().length + courtBlockers().length + buildings.length)
   })
 
   it('collides like it looks: below head height every piece fits in its colliders', () => {

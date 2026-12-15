@@ -43,9 +43,9 @@ describe('murals', () => {
     expect(journey[0]!.building).toBe('plaza-sw')
   })
 
-  it('adds the personal decals: three GATTA tags, the poster, the car rapide, the easel canvas, the wax awning', () => {
+  it('adds the personal decals: four GATTA tags (dumpster, shutter, court sign, court floor), the poster, the car rapide, the easel canvas, the wax awning', () => {
     const tags = murals.filter((m) => m.art === 'tag')
-    expect(tags).toHaveLength(3)
+    expect(tags).toHaveLength(4)
     for (const t of tags) expect(t.text).toBe('GATTA')
     for (const art of ['poster', 'car', 'canvas', 'wax'] as const) expect(murals.some((m) => m.art === art), art).toBe(true)
   })
@@ -55,5 +55,10 @@ describe('murals', () => {
     for (const m of murals.filter((x) => x.art === 'tag' || x.art === 'poster')) {
       expect(m.pixels[0] / m.size[0], m.id).toBeGreaterThanOrEqual(120)
     }
+  })
+
+  it('signs the wall behind the hoop with the GATTA graffiti', () => {
+    const wall = murals.find((m) => m.building === 'lot-n')!
+    expect(muralShapes(wall).find((s) => s.kind === 'tag')).toMatchObject({ text: 'GATTA' })
   })
 })

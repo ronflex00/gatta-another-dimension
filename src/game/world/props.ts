@@ -105,7 +105,10 @@ export function generateProps(): Prop[] {
   for (const z of [-4.25, 4.25]) add('bollard', -17, z)
   add('barrier', -43, -2.45)
 
-  // court lot (court itself in Phase 4): bollards framing the entrance, barriers and crates at the edges
+  // court: a bench on each side, facing the play
+  add('bench', -8.3, -72, Q)
+  add('bench', 8.3, -72, -Q)
+  // court lot: bollards framing the entrance, barriers and crates at the edges
   for (const x of [-8.5, -7.2, 7.2, 8.5]) add('bollard', x, -61)
   add('barrier', -12.5, -62.5)
   add('barrier', 12.5, -62.5)

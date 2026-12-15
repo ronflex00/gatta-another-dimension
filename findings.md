@@ -92,3 +92,17 @@ Same tool and machine as Phase 3.
 - Draw calls added: +1 for the two waving flags (one merged cloth), +1 for the LED ticker (both faces in one geometry), up to +4 for the cat (body, tail, head, eyes or "z"), culled when out of view.
 - Added for free: every static model (mast, baobab, car rapide, dumpster, arcade, speakers, easel, ticker frame, crates, wall hardware) is merged into the existing city layers; the mural, the 3 GATTA tags, the poster, the car panels, the easel painting and the wax awning are painted into the existing mural atlas.
 - Flag of Senegal: checked against https://commons.wikimedia.org/wiki/File:Flag_of_Senegal.svg (900×600, bands of 300, star centred at (450, 300), circumradius 100, colours #00853F / #FDEF42 / #E31B23). No legal colour spec exists (https://crwflags.com/fotw/flags/sn.html); https://en.wikipedia.org/wiki/Flag_of_Senegal describes the same design.
+
+## Phase 4: court, performance (measured 2026-12-15)
+Same tool and machine. New `court` view: standing at the gate, looking at the hoop.
+
+| View | Phase 3.5 | Phase 4, run 1 | Phase 4, run 2 |
+|------|-----------|----------------|----------------|
+| spawn | 1027 fps · 91 calls | 1076 fps · 96 calls · 186,892 tris | 863 fps · 96 calls |
+| spawn-wide | 1141 fps · 88 calls | 709 fps · 88 calls · 183,032 tris | 1039 fps · 88 calls |
+| court | — | 893 fps · 85 calls · 179,144 tris | 703 fps · 85 calls |
+
+- The two runs differ by up to 45 % on the same build: the FPS numbers only say "far above 60" on this GPU.
+- Draw calls: the floor, lines, hoop and rack are merged into the city layers (0 extra); rim +1, net +1, ball +2 (body and outline). Highest seen: 96 (budget < 150).
+- The four floodlights are real `SpotLight`s (no shadows). Lights in three.js cost per pixel on every lit material, not draw calls: on a weak integrated GPU this is the first thing to measure. A cheaper fallback, if needed, is to keep one or two spots and the baked light pools.
+- Ball seams: two great circles and two small circles of 55° around ±x (like a real ball, the curved seams cross only the equator seam). The seam distance function is shared by the texture and the tests.

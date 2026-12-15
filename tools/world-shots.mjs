@@ -31,6 +31,12 @@ export const VIEWS = {
   shutter: { at: [-2.5, -45.6], yaw: Math.PI / 2, pitch: 0.12, distance: 4 },
   'court-tag': { at: [0, -66], yaw: Math.PI, pitch: -0.25, distance: 5 },
   'cat-asleep': { at: [40.5, 0], yaw: -Math.PI / 2, pitch: 0.2, distance: 3 },
+  // Phase 4: court
+  'court-entry': { at: [0, -64.5], yaw: 0, pitch: 0.28, distance: 6 },
+  'court-high': { at: [0, -72], yaw: 0, pitch: 1.1, distance: 14 },
+  hoop: { at: [0.4, -76.6], yaw: 0.2, pitch: -0.3, distance: 2.2, noAvatar: true },
+  ball: { at: [0.25, -70.1], yaw: 0.7, pitch: 0.35, distance: 1.1, noAvatar: true },
+  'court-side': { at: [-6, -70], yaw: -1.2, pitch: 0.3, distance: 7 },
   'cat-awake': { at: [45.2, 0.8], yaw: -Math.PI / 2 - 0.3, pitch: 0.25, distance: 2.6 },
 }
 const [outDir = 'docs/screenshots/phase-3', ...only] = process.argv.slice(2)
@@ -52,6 +58,8 @@ try {
       const g = window.__gatta
       g.playerState.body.setTranslation({ x: v.at[0], y: 0.3, z: v.at[1] }, true)
       Object.assign(g.orbit, { yaw: v.yaw, pitch: v.pitch, distance: v.distance })
+      // detail shots: hide the player's meshes (skinned avatar or placeholder) so the subject shows
+      g.scene.traverse((o) => { if (o.isSkinnedMesh || o.userData.avatarPart) o.visible = !v.noAvatar })
     }, v)
     await page.waitForTimeout(900)
     await page.screenshot({ path: `${outDir}/${name}.png` })

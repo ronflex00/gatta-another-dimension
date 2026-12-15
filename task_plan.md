@@ -7,7 +7,7 @@ A desktop browser 3D portfolio. It is an original anime/cel-shaded urban distric
 Phase 3 in progress: layout data + reachability tests first, then building kit, ground, signs/art, props, lighting, life.
 
 ## Current Phase
-Phase 3.5 personalisation, then Phase 4 straight after (Gatta, 2026-12-15: one single STOP at the end of Phase 4)
+Phase 4 done (2026-12-15): STOP, waiting for Gatta's review before Phase 5
 
 ## Context change (2026-12-14)
 The GitHub repo `ronflex00/gatta-another-dimension` was empty, and no copy of the earlier code (sprints 3A–4C) exists on this machine. Gatta chose to **restart from zero**. The brief's Phases 1–5 are therefore shifted by one, and a new **Phase 1 — Socle** builds the foundation that the brief assumed already existed (controls, camera, intro, HUD, Esc menu, overlays, recruiter mode, mobile page).
@@ -79,12 +79,12 @@ Rendering plan: static geometry merged into ONE vertex-coloured toon mesh (+ lit
 - **Status:** complete
 
 ### Phase 4: GATTA STREETBALL court + ball (brief's Phase 3)
-- [ ] Half-court replacing the placeholder lot: coloured surface in the palette, crisp lines (key, free-throw, 3-pt arc); fence, floodlights that really light the court, benches, GATTA graffiti, arch kept
-- [ ] Hoop: pole, backboard, torus rim, light swaying net
-- [ ] Ball: Ø 0.24 m (1 unit = 1 m), procedural pebbled orange + 8-panel black seams, toon + outline
-- [ ] E interaction point near the ball (no shooting yet)
-- [ ] Tests, captures, measures, local commit, report, then STOP (the only stop after 3.5)
-- **Status:** pending
+- [x] Half-court replacing the placeholder lot: coloured surface in the palette, crisp lines (key, free-throw, 3-pt arc); fence, floodlights that really light the court, benches, GATTA graffiti, arch kept
+- [x] Hoop: pole, backboard, torus rim, light swaying net
+- [x] Ball: Ø 0.24 m (1 unit = 1 m), procedural pebbled orange + 8-panel black seams, toon + outline
+- [x] E interaction point near the ball (no shooting yet)
+- [x] Tests, captures, measures, local commit, report, then STOP (the only stop after 3.5)
+- **Status:** complete
 
 ### Phase 5: Mini-game "5 SHOTS CHALLENGE" (brief's Phase 4)
 - [ ] Enter with E → GSAP 2D transition → dedicated shooting camera; avatar in BasketballIdle/Dribble
@@ -123,3 +123,4 @@ Rendering plan: static geometry merged into ONE vertex-coloured toon mesh (+ lit
 ## Later (noted 2026-12-15, NOT to do now)
 - A bike to ride around the district: get on/off with E, riding controls, adapted camera.
 - Keep the player control open to a "vehicle" without rewriting it. No refactor now; report anything that would block it.
+- Check done at the end of Phase 4: nothing blocks it. Movement is a pure function (movement.ts) fed to one kinematic controller in Player.tsx; a vehicle mode can swap the speed and turn model and the capsule size. The camera reads `playerState`, so it follows whatever drives it (distance and pitch are plain orbit state). E prompts now take any `InteractId` (the ball uses it), so a 'bike' prompt fits without touching the sections. To plan then: the avatar's riding pose (a new clip in build_avatar.py) and the bike's collider.

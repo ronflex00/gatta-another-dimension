@@ -19,8 +19,8 @@ export function useGlobalKeys(enabled: boolean): void {
       }
       if (e.repeat) return
       if (e.code === INTERACT_CODE && store.phase === 'explore' && store.nearby) {
-        store.openOverlay(store.nearby)
-        releasePointerLock()
+        store.interact()
+        if (useGameStore.getState().phase === 'overlay') releasePointerLock()
       } else if (e.code === PAUSE_CODE) {
         if (store.phase === 'explore') store.pause()
         else if (store.phase === 'paused') store.resume()

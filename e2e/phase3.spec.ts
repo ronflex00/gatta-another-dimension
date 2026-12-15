@@ -64,8 +64,9 @@ test('phase 3: walk the district, every section prompt, pigeons, no console erro
 
   // Every section has its E prompt in front of its building (contact also has the poster's).
   const zones = await page.evaluate(() => (window as unknown as { __gatta: Gatta }).__gatta.zones)
-  expect(new Set(zones.map((z) => z.id)).size).toBe(sections.length)
-  for (const z of zones) {
+  const sectionZones = zones.filter((z) => z.id !== 'ball') // the ball's prompt is covered by phase4.spec
+  expect(new Set(sectionZones.map((z) => z.id)).size).toBe(sections.length)
+  for (const z of sectionZones) {
     await teleport(page, z.x, z.z)
     const title = sections.find((s) => s.id === z.id)!.title
     await expect(page.getByRole('status').filter({ hasText: title }), z.id).toBeVisible({ timeout: 5000 })

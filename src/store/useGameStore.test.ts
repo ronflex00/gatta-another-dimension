@@ -63,4 +63,26 @@ describe('game flow', () => {
     unsub()
     expect(calls).toBe(1)
   })
+
+  it('E on a section opens its overlay; E at the ball only shows a note (shooting comes in Phase 5)', () => {
+    s().start()
+    s().setNearby('ball')
+    s().interact()
+    expect(s().phase).toBe('explore')
+    expect(s().overlay).toBeNull()
+    expect(s().note).toMatch(/5 SHOTS/)
+    s().clearNote()
+    expect(s().note).toBeNull()
+    s().setNearby('projects')
+    s().interact()
+    expect(s().phase).toBe('overlay')
+    expect(s().overlay).toBe('projects')
+  })
+
+  it('does nothing on E when nothing is near', () => {
+    s().start()
+    s().interact()
+    expect(s().phase).toBe('explore')
+    expect(s().note).toBeNull()
+  })
 })

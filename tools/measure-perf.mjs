@@ -21,10 +21,15 @@ try {
   const views = [
     { name: 'spawn', yaw: 0, pitch: 0.32, distance: 5.2 },
     { name: 'spawn-wide', yaw: Math.PI * 0.75, pitch: 0.5, distance: 9 },
+    // the court with its four spot lights, seen from the gate
+    { name: 'court', at: [0, -64.5], yaw: 0, pitch: 0.28, distance: 6 },
   ]
   const rows = []
   for (const v of views) {
-    await page.evaluate((o) => Object.assign(window.__gatta.orbit, o), { yaw: v.yaw, pitch: v.pitch, distance: v.distance })
+    await page.evaluate((v) => {
+      if (v.at) window.__gatta.playerState.body.setTranslation({ x: v.at[0], y: 0.3, z: v.at[1] }, true)
+      Object.assign(window.__gatta.orbit, { yaw: v.yaw, pitch: v.pitch, distance: v.distance })
+    }, v)
     await page.waitForTimeout(800)
     rows.push({ view: v.name, ...(await page.evaluate(() => new Promise((res) => {
       const r = window.__gatta.renderer

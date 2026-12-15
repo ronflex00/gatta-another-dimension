@@ -1,6 +1,7 @@
 import { colors } from '../../design/tokens'
 import { placer, publicSpans } from './buildingKit'
 import { buildings, walkables, type Facing } from './district'
+import { personalArt, type ArtKind } from './personal'
 import { createRng } from './rng'
 
 /**
@@ -11,14 +12,20 @@ import { createRng } from './rng'
 
 export interface MuralSpec {
   id: string
-  building: string
-  side: Facing
+  /** Building whose blank facade carries the mural (absent for small decals). */
+  building?: string
+  side?: Facing
   seed: number
   pos: [number, number, number]
   /** Wall area in metres (width, height). */
   size: [number, number]
   rotY: number
+  /** Lean back from vertical (awnings, easel canvas). */
+  tilt?: number
   pixels: [number, number]
+  /** What is painted: a seeded composition (default), the journey mural or a personal decal. */
+  art?: 'auto' | 'journey' | ArtKind
+  text?: string
 }
 
 export type Shape =
@@ -29,12 +36,16 @@ export type Shape =
 
 const ROT: Record<Facing, number> = { S: 0, N: Math.PI, E: Math.PI / 2, W: -Math.PI / 2 }
 const PX_PER_M = 64
+/** Decal resolution: text-heavy pieces get more pixels per metre. */
+const ART_PX: Record<ArtKind, number> = { tag: 128, poster: 256, car: 128, canvas: 256, wax: 96 }
+/** The blank wall facing the plaza beside Parcours carries the DAKAR → BORDEAUX mural. */
+const JOURNEY_WALL = 'plaza-sw'
 const PALETTE = [colors.red, colors.yellow, colors.cyan, colors.cream, colors.ink, '#7d4bb3', '#f07a3c']
 /** Original words only: the project's name and its themes. */
 const TAGS = ['GATTA', 'REBEL', 'DIMENSION', 'DAKAR → BDX', '221', 'CODE', 'HOOP']
 
 export function muralSpecs(): MuralSpec[] {
-  return buildings.filter((b) => b.mural).map((b) => {
+  const walls = buildings.filter((b) => b.mural).map((b): MuralSpec => {
     const span = publicSpans(b, walkables).find((s) => s.side === b.mural)!
     const len = span.to - span.from
     const w = Math.min(len - 1, 24)
@@ -43,8 +54,16 @@ export function muralSpecs(): MuralSpec[] {
     return {
       id: `mural-${b.id}`, building: b.id, side: span.side, seed: b.seed * 31, pos, size: [w, h], rotY: ROT[span.side],
       pixels: [Math.round(w * PX_PER_M), Math.round(h * PX_PER_M)],
+      art: b.id === JOURNEY_WALL ? 'journey' : 'auto',
     }
   })
+  const decals = personalArt().map((a, i): MuralSpec => ({
+    id: a.id, seed: 700 + i * 13, pos: a.pos, size: a.size, rotY: a.rotY, art: a.art,
+    ...(a.tilt !== undefined ? { tilt: a.tilt } : {}),
+    ...(a.text ? { text: a.text } : {}),
+    pixels: [Math.round(a.size[0] * ART_PX[a.art]), Math.round(a.size[1] * ART_PX[a.art])],
+  }))
+  return [...walls, ...decals]
 }
 
 export function muralShapes(m: MuralSpec): Shape[] {

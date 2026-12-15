@@ -12,6 +12,8 @@ import { cityMaterials } from './materials'
 import { mergeParts } from './mergeParts'
 import { Props } from './Props'
 import { Life } from './Life'
+import { fixtures, personalParts } from './personal'
+import { Personal } from './Personal'
 
 function Layers({ geos, cast }: { geos: Map<Layer, BufferGeometry>; cast: boolean }) {
   return (
@@ -26,7 +28,7 @@ function Layers({ geos, cast }: { geos: Map<Layer, BufferGeometry>; cast: boolea
 /** The "Urban Rebellion" district: merged static buildings and ground, plus their colliders. */
 export function City() {
   const { city, ground } = useMemo(() => ({
-    city: mergeParts([...buildings.flatMap((b) => buildingParts(b, publicSpans(b, walkables))), ...courtLotParts()]),
+    city: mergeParts([...buildings.flatMap((b) => buildingParts(b, publicSpans(b, walkables))), ...courtLotParts(), ...personalParts()]),
     ground: mergeParts(groundParts(walkables)),
   }), [])
   const steps = useMemo(() => sidewalkSteps(walkables), [])
@@ -38,6 +40,7 @@ export function City() {
       <Decals />
       <Props />
       <Life />
+      <Personal />
 
       <RigidBody type="fixed" colliders={false}>
         <CuboidCollider args={[120, 0.5, 120]} position={[0, -0.5, -30]} />
@@ -51,6 +54,10 @@ export function City() {
         {courtLotBlockers().map((r, i) => (
           <CuboidCollider key={`lot-${i}`} args={[(r.x1 - r.x0) / 2, 1.5, (r.z1 - r.z0) / 2]} position={[(r.x0 + r.x1) / 2, 1.5, (r.z0 + r.z1) / 2]} />
         ))}
+        {fixtures.flatMap((f) => f.colliders.map((c, i) => (
+          <CuboidCollider key={`${f.id}-${i}`} args={[(c.rect.x1 - c.rect.x0) / 2, c.height / 2, (c.rect.z1 - c.rect.z0) / 2]}
+            position={[(c.rect.x0 + c.rect.x1) / 2, c.height / 2, (c.rect.z0 + c.rect.z1) / 2]} />
+        )))}
         {steps.map((s, i) => (
           <CuboidCollider key={i} args={[(s.rect.x1 - s.rect.x0) / 2, s.height / 2, (s.rect.z1 - s.rect.z0) / 2]}
             position={[(s.rect.x0 + s.rect.x1) / 2, s.height / 2, (s.rect.z0 + s.rect.z1) / 2]} />
@@ -58,7 +65,7 @@ export function City() {
       </RigidBody>
 
       {zones.map((z) => (
-        <mesh key={z.id} rotation={[-Math.PI / 2, 0, 0]} position={[z.x, 0.05, z.z]} material={toon(colors.yellow, colors.yellow)}>
+        <mesh key={z.key ?? z.id} rotation={[-Math.PI / 2, 0, 0]} position={[z.x, 0.05, z.z]} material={toon(colors.yellow, colors.yellow)}>
           <ringGeometry args={[0.55, 0.7, 32]} />
         </mesh>
       ))}

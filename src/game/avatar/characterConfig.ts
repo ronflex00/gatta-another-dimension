@@ -1,4 +1,5 @@
 import { RUN_SPEED, WALK_SPEED } from '../player/movement'
+import type { GlassesStyle } from './glasses'
 
 export type Locomotion = 'Idle' | 'Walk' | 'Run'
 
@@ -22,4 +23,6 @@ export const AVATAR = {
   timeScale: { min: 0.5, max: 1.6 },
   eyeBones: ['Eye_L', 'Eye_R'] as const,
   lockMaterial: 'toon_locks',
+  /** Glasses worn in game: 'clear' (default), 'sun' (sunglasses) or 'none'. */
+  glasses: 'clear' as GlassesStyle,
 } as const

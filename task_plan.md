@@ -7,7 +7,7 @@ A desktop browser 3D portfolio. It is an original anime/cel-shaded urban distric
 Phase 3 in progress: layout data + reachability tests first, then building kit, ground, signs/art, props, lighting, life.
 
 ## Current Phase
-Phase 3 complete (2026-12-15), waiting for Gatta's « go » before Phase 4 (court + ball)
+Phase 3.5 personalisation, then Phase 4 straight after (Gatta, 2026-12-15: one single STOP at the end of Phase 4)
 
 ## Context change (2026-12-14)
 The GitHub repo `ronflex00/gatta-another-dimension` was empty, and no copy of the earlier code (sprints 3A–4C) exists on this machine. Gatta chose to **restart from zero**. The brief's Phases 1–5 are therefore shifted by one, and a new **Phase 1 — Socle** builds the foundation that the brief assumed already existed (controls, camera, intro, HUD, Esc menu, overlays, recruiter mode, mobile page).
@@ -71,11 +71,19 @@ Rendering plan: static geometry merged into ONE vertex-coloured toon mesh (+ lit
 - [x] Colliders, e2e updated (zones exposed in debug), screenshots, draw calls/FPS before & after in findings.md
 - **Status:** complete
 
+### Phase 3.5: personalisation (asked 2026-12-15)
+- [x] Glasses in build_avatar.py (thin round black frame + gold detail, lightly tinted clear lenses), sunglasses variant (dark lenses, #EF3E42 glint), `glasses` option in characterConfig; face + 3/4 renders of both in docs/screenshots/phase-3_5/; no clipping with locks, brows or outline in Idle/Walk/Run
+- [x] Senegal at Parcours: correct flag on a waving mast (official proportions and colours, checked), facade pennant; mural « DAKAR → BORDEAUX » with travel line, discreet French flag, dates from portfolio.ts (keep « À confirmer »); baobab, wax-inspired generated awning, simplified original « car rapide »
+- [x] 4–5 personal touches: GATTA tag as logo, « RECHERCHE ALTERNANCE » poster opening Contact, hobby objects at Loisirs, LED ticker of project names near Projets, a discreet easter egg
+- [x] Tests (E points reachable, lanes clear, no text overlap), captures reviewed, draw calls before/after in findings.md, local commit
+- **Status:** complete
+
 ### Phase 4: GATTA STREETBALL court + ball (brief's Phase 3)
-- [ ] Half-court with canvas-texture lines, fence, floodlights, benches, original sign
+- [ ] Half-court replacing the placeholder lot: coloured surface in the palette, crisp lines (key, free-throw, 3-pt arc); fence, floodlights that really light the court, benches, GATTA graffiti, arch kept
 - [ ] Hoop: pole, backboard, torus rim, light swaying net
 - [ ] Ball: Ø 0.24 m (1 unit = 1 m), procedural pebbled orange + 8-panel black seams, toon + outline
 - [ ] E interaction point near the ball (no shooting yet)
+- [ ] Tests, captures, measures, local commit, report, then STOP (the only stop after 3.5)
 - **Status:** pending
 
 ### Phase 5: Mini-game "5 SHOTS CHALLENGE" (brief's Phase 4)
@@ -111,3 +119,7 @@ Rendering plan: static geometry merged into ONE vertex-coloured toon mesh (+ lit
 | manualChunks made index statically import the 3D chunk | Removed manualChunks; Vite splits the lazy Game chunk correctly |
 | Playwright 1.66 needs chromium-1259 | `npx playwright install chromium` (user cache) |
 | Camera slid across the level after a teleport | followFactor hard-cut beyond 4 m (test first) |
+
+## Later (noted 2026-12-15, NOT to do now)
+- A bike to ride around the district: get on/off with E, riding controls, adapted camera.
+- Keep the player control open to a "vehicle" without rewriting it. No refactor now; report anything that would block it.

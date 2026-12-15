@@ -62,9 +62,9 @@ test('phase 3: walk the district, every section prompt, pigeons, no console erro
   await page.waitForTimeout(500)
   await page.screenshot({ path: `${SHOTS}/02-court-lot.png` })
 
-  // Every section has its E prompt in front of its building.
+  // Every section has its E prompt in front of its building (contact also has the poster's).
   const zones = await page.evaluate(() => (window as unknown as { __gatta: Gatta }).__gatta.zones)
-  expect(zones).toHaveLength(sections.length)
+  expect(new Set(zones.map((z) => z.id)).size).toBe(sections.length)
   for (const z of zones) {
     await teleport(page, z.x, z.z)
     const title = sections.find((s) => s.id === z.id)!.title

@@ -23,6 +23,22 @@ describe('atlasQuads', () => {
     expect(n.getX(0)).toBeCloseTo(1)
   })
 
+  it('leans a quad back by its tilt: top edge towards the wall, normal towards the sky', () => {
+    // facing +z, tilted 90°: a flat quad lying on the ground, its top edge pointing to −z
+    const g = atlasQuads([{ pos: [0, 1, 0], size: [2, 1], rotY: 0, tilt: Math.PI / 2, slot: { x: 0, y: 0, w: 8, h: 8 } }], 64)
+    g.computeBoundingBox()
+    const b = g.boundingBox!
+    expect(b.min.y).toBeCloseTo(1)
+    expect(b.max.y).toBeCloseTo(1)
+    expect(b.min.z).toBeCloseTo(-0.5)
+    expect(b.max.z).toBeCloseTo(0.5)
+    const pos = g.getAttribute('position')
+    const n = g.getAttribute('normal')
+    expect(n.getY(0)).toBeCloseTo(1)
+    // corner 2 is the top-right corner: it lies on the −z side
+    expect(pos.getZ(2)).toBeCloseTo(-0.5)
+  })
+
   it('maps each quad onto its atlas slot (canvas y down, texture flipped)', () => {
     const g = atlasQuads([{ pos: [0, 0, 0], size: [1, 1], rotY: 0, slot: { x: 256, y: 0, w: 256, h: 512 } }], 1024)
     const uv = g.getAttribute('uv')

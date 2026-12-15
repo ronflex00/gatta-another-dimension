@@ -18,6 +18,20 @@ export const VIEWS = {
   smoke: { at: [-4, -4], yaw: 0.75, pitch: -0.3, distance: 5 },
   'court-gate': { at: [0, -56], yaw: 0, pitch: 0.2, distance: 6 },
   'court-lot': { at: [0, -70], yaw: 0.4, pitch: 0.45, distance: 9 },
+  // Phase 3.5: personal touches
+  parcours: { at: [-7, 8], yaw: Math.PI / 2 + 0.25, pitch: 0.22, distance: 7 },
+  flag: { at: [-8.5, 7], yaw: 2.56, pitch: -0.32, distance: 4 },
+  mural: { at: [-10.5, 11], yaw: Math.PI, pitch: 0.05, distance: 8 },
+  wax: { at: [-10.5, 9.5], yaw: Math.PI / 2, pitch: 0.55, distance: 4 },
+  'car-rapide': { at: [-26, -1.5], yaw: 2.34, pitch: 0.2, distance: 5 },
+  poster: { at: [5.55, 12.6], yaw: Math.PI, pitch: 0.1, distance: 4 },
+  ticker: { at: [4.2, -8.5], yaw: 0, pitch: 0.1, distance: 5 },
+  'hobby-corner': { at: [2.4, -33], yaw: -Math.PI / 2 - 0.5, pitch: 0.2, distance: 5 },
+  dumpster: { at: [24.5, 0.5], yaw: -0.75, pitch: 0.25, distance: 3.5 },
+  shutter: { at: [-2.5, -45.6], yaw: Math.PI / 2, pitch: 0.12, distance: 4 },
+  'court-tag': { at: [0, -66], yaw: Math.PI, pitch: -0.25, distance: 5 },
+  'cat-asleep': { at: [40.5, 0], yaw: -Math.PI / 2, pitch: 0.2, distance: 3 },
+  'cat-awake': { at: [45.2, 0.8], yaw: -Math.PI / 2 - 0.3, pitch: 0.25, distance: 2.6 },
 }
 const [outDir = 'docs/screenshots/phase-3', ...only] = process.argv.slice(2)
 const server = await createServer({ server: { port: 5181, strictPort: true }, logLevel: 'error' })

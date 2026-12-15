@@ -94,10 +94,16 @@ export const buildings: readonly Building[] = [
 export const landmarks = buildings.filter((b): b is Building & { section: SectionId; door: NonNullable<Building['door']> } =>
   !!b.section && !!b.door)
 
-export const zones: readonly Zone[] = landmarks.map((l) => {
-  const n = FACING_NORMAL[l.door.facing]
-  return { id: l.section, x: l.door.x + n.x * DOOR_FRONT, z: l.door.z + n.z * DOOR_FRONT }
-})
+/** "Recherche alternance" poster on the wall next to the contact building (opens CV & Contact). */
+export const POSTER = { pos: [5.55, 1.75, 14.94] as [number, number, number], size: [1.4, 1.9] as [number, number], rotY: Math.PI }
+
+export const zones: readonly Zone[] = [
+  ...landmarks.map((l) => {
+    const n = FACING_NORMAL[l.door.facing]
+    return { id: l.section, x: l.door.x + n.x * DOOR_FRONT, z: l.door.z + n.z * DOOR_FRONT }
+  }),
+  { id: 'contact', key: 'contact-poster', x: POSTER.pos[0], z: 13.3 },
+]
 
 /** Where the main street opens onto the court lot (the court itself arrives in Phase 4). */
 export const COURT_GATE = { x: 0, z: -63 }

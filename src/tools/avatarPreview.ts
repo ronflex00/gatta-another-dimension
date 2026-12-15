@@ -2,6 +2,7 @@
  * Dev-only turnaround renderer for the generated avatars (not part of the production build).
  * /avatar-preview.html?variant=v1&view=sheet|front|threequarter|side|back|face
  * Rigged file: &src=/models/gatta-avatar.glb&clip=Walk&t=0.25 (t = fraction of the clip)
+ * Glasses: &glasses=clear|sun|none (default clear, like the game)
  */
 import {
   AnimationClip, AnimationMixer, CircleGeometry, Color, DirectionalLight, HemisphereLight, Mesh, MeshToonMaterial,
@@ -9,6 +10,7 @@ import {
 } from 'three'
 import { GLTFLoader } from 'three/addons/loaders/GLTFLoader.js'
 import { MeshoptDecoder } from 'three/addons/libs/meshopt_decoder.module.js'
+import { applyGlasses, type GlassesStyle } from '../game/avatar/glasses'
 import { toonify } from '../game/avatar/toonify'
 import { toonRamp } from '../game/render/toon'
 
@@ -19,6 +21,7 @@ const src = params.get('src') ?? (params.has('variant') ? `/models/variants/gatt
 const clipName = params.get('clip')
 const clipT = Number(params.get('t') ?? '0')
 const blink = params.get('blink')
+const glasses = (params.get('glasses') ?? 'clear') as GlassesStyle
 
 const VIEWS: Record<string, { yaw: number; target: number; dist: number }> = {
   front: { yaw: 0, target: 0.95, dist: 6.4 },
@@ -27,6 +30,7 @@ const VIEWS: Record<string, { yaw: number; target: number; dist: number }> = {
   back: { yaw: Math.PI, target: 0.95, dist: 6.4 },
   face: { yaw: 0.25, target: 1.6, dist: 1.5 },
   facefront: { yaw: 0, target: 1.6, dist: 1.5 },
+  faceside: { yaw: Math.PI / 2, target: 1.6, dist: 1.5 },
   neckback: { yaw: Math.PI, target: 1.4, dist: 1.3 },
 }
 
@@ -60,6 +64,7 @@ function cameraFor(name: string, aspect: number) {
 
 new GLTFLoader().setMeshoptDecoder(MeshoptDecoder).load(src, (gltf) => {
   toonify(gltf.scene)
+  applyGlasses(gltf.scene, glasses)
   const clips = gltf.animations.map((c) => c.name)
   if (clipName) {
     const clip = AnimationClip.findByName(gltf.animations, clipName)

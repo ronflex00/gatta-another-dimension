@@ -2,6 +2,8 @@ import type { SectionId } from '../../data/portfolio'
 
 export interface Zone {
   id: SectionId
+  /** Unique key when a section has more than one prompt (defaults to the id). */
+  key?: string
   x: number
   z: number
 }

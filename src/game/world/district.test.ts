@@ -50,8 +50,8 @@ describe('district layout', () => {
     expect(nearestZone(SPAWN_XZ.x, SPAWN_XZ.z, zones)).toBeNull()
   })
 
-  it('puts each prompt right in front of its own landmark door', () => {
-    for (const z of zones) {
+  it('puts each landmark prompt right in front of its own landmark door', () => {
+    for (const z of zones.filter((x) => !x.key)) {
       const l = landmarks.find((m) => m.section === z.id)!
       expect(Math.hypot(z.x - l.door.x, z.z - l.door.z)).toBeLessThan(2.2)
     }

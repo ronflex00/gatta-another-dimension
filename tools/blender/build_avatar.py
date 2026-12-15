@@ -35,6 +35,7 @@ def parse_args():
 def reset_scene():
     bpy.ops.wm.read_factory_settings(use_empty=True)
     MATERIALS.clear()
+    GLASSES["temples"] = []
 
 
 def link(ob):
@@ -368,6 +369,126 @@ def lock_roots(count, rng):
     return chosen
 
 
+
+# ---------------------------------------------------------------------------- glasses
+
+GLASSES = {"temples": []}  # temple segments, read by keep_out so locks never pass through them
+LENS_Z = 1.617
+LENS_A, LENS_B, LENS_N = 0.0275, 0.0225, 2.7  # half width, half height, superellipse exponent (round-ish rect)
+
+
+def superellipse(t):
+    c, s_ = math.cos(t), math.sin(t)
+    return (LENS_A * math.copysign(abs(c) ** (2 / LENS_N), c), LENS_B * math.copysign(abs(s_) ** (2 / LENS_N), s_))
+
+
+def closed_tube(name, pts, radius, material, sides=4):
+    """Thin tube along a closed loop (glasses rims)."""
+    bm = bmesh.new()
+    n = len(pts)
+    center = sum(pts, Vector()) / n
+    rings = []
+    for i, p in enumerate(pts):
+        tng = (pts[(i + 1) % n] - pts[i - 1]).normalized()
+        out = (p - center)
+        out = (out - tng * out.dot(tng)).normalized()
+        bi = tng.cross(out).normalized()
+        rings.append([bm.verts.new(p + (out * math.cos(a) + bi * math.sin(a)) * radius)
+                      for a in (k / sides * math.tau + math.pi / sides for k in range(sides))])
+    for i in range(n):
+        r0, r1 = rings[i], rings[(i + 1) % n]
+        for k in range(sides):
+            bm.faces.new((r0[k], r1[k], r1[(k + 1) % sides], r0[(k + 1) % sides]))
+    bmesh.ops.recalc_face_normals(bm, faces=bm.faces)
+    return obj_from_bmesh(name, bm, material)
+
+
+def fan(name, center, rim, material, push=0.0, normal=None):
+    """Flat lens: a triangle fan from the centre to a closed rim, with back faces so it shows from both sides."""
+    bm = bmesh.new()
+    off = (normal or Vector()) * push
+    for back in (False, True):  # own vertices per side: bmesh refuses a face reusing the same verts
+        c = bm.verts.new(center + off)
+        vs = [bm.verts.new(p + off) for p in rim]
+        for i in range(len(vs)):
+            tri = (c, vs[i], vs[(i + 1) % len(vs)])
+            bm.faces.new(tuple(reversed(tri)) if back else tri)
+    return obj_from_bmesh(name, bm, material, smooth=False)
+
+
+def build_glasses(head_bvh):
+    """Thin round-rect black frame with a gold bridge and hinges; clear and sun lens sets (one shown at runtime)."""
+    frame = mat("face_glasses", "#141217")
+    gold = mat("face_glasses_gold", "#D6A642")
+    clear = mat("face_lens_clear", "#A9C4D6")
+    sun = mat("face_lens_sun", "#140F18")
+    glint = mat("face_lens_glint", RED)
+    # lens plane: 7 mm in front of the most forward point of the face behind either lens
+    front = min(surface(head_bvh, (x, -1, z), (0, 1, 0))[0].y
+                for x in [0.012 + 0.0045 * i for i in range(15)] for z in (LENS_Z - LENS_B, LENS_Z, LENS_Z + LENS_B))
+    lens_y = front - 0.007
+    segs = 22
+    inner = {}
+    for side in (1, -1):
+        cx = 0.0455 * side
+        rot = Matrix.Rotation(0.17 * side, 3, "Z")  # wrap: the outer edge follows the cheek back
+        c = Vector((cx, lens_y, LENS_Z))
+        rim = []
+        for i in range(segs):
+            u, v = superellipse(i / segs * math.tau)
+            rim.append(c + rot @ Vector((u, 0, v)))
+        # clearance check against the face (lashes and brows sit 4 mm off the skin)
+        for q in rim:
+            hit = head_bvh.ray_cast(Vector((q.x, -1, q.z)), Vector((0, 1, 0)))
+            if hit[0] is not None and q.y > hit[0].y - 0.0055:
+                raise RuntimeError(f"glasses rim too close to the face at {tuple(round(k, 4) for k in q)}")
+        closed_tube(f"Acc_Glasses_Frame_{side}", rim, 0.0021, frame)
+        lens_rim = [c + (q - c) * 0.94 for q in rim[::2]]  # half the rim points: the frame hides the seam
+        nrm = rot @ Vector((0, -1, 0))
+        fan(f"Acc_GlassesLens_Clear_{side}", c, lens_rim, clear)
+        fan(f"Acc_GlassesLens_Sun_{side}", c, lens_rim, sun, push=0.0004, normal=nrm)
+        # sunglasses: a slanted red highlight on the upper outer part of the lens
+        gl = [c + rot @ Vector((side * (0.006 + 0.012 * k), 0, 0.009 + 0.006 * k)) for k in (0, 1)]
+        g_pts = [gl[0] + rot @ Vector((side * -0.003, 0, -0.002)), gl[1] + rot @ Vector((side * 0.002, 0, -0.0015)),
+                 gl[1] + rot @ Vector((side * 0.001, 0, 0.0018)), gl[0] + rot @ Vector((side * -0.004, 0, 0.0016))]
+        fan(f"Acc_GlassesGlint_Sun_{side}", sum(g_pts, Vector()) / 4, g_pts, glint, push=0.0009, normal=nrm)
+        # hinge (gold) and temple back to just in front of the ear
+        u, v = LENS_A, LENS_B * 0.45
+        hinge = c + rot @ Vector((u * side, 0.0015, v))
+        rbox(f"Acc_Glasses_Hinge_{side}", hinge, (0.006, 0.007, 0.0055), gold, bevel=0)
+        end = Vector((0.1075 * side, -0.02, LENS_Z + 0.006))
+        pts = [hinge + Vector((0.002 * side, 0.004, 0))]
+        for k in (1, 2, 3):
+            t = k / 4
+            q = pts[0].lerp(end, t)
+            loc, nrmh, _, dist = head_bvh.find_nearest(q)
+            if loc is not None and ((q - loc).dot(nrmh) < 0 or dist < 0.0045):
+                q = loc + nrmh * 0.0045
+            pts.append(q)
+        pts.append(end)
+        tube_obj(f"Acc_Glasses_Temple_{side}", pts, 0.0019, frame, sides=4)
+        GLASSES["temples"] += list(zip(pts[:-1], pts[1:]))
+        inner[side] = c + rot @ Vector((-LENS_A * side, 0, LENS_B * 0.35))
+    # gold bridge, arched over the nose and kept off the skin
+    mid = (inner[1] + inner[-1]) / 2 + Vector((0, 0, 0.007))
+    hit = head_bvh.ray_cast(Vector((0, -1, mid.z)), Vector((0, 1, 0)))
+    if hit[0] is not None:
+        mid.y = min(mid.y, hit[0].y - 0.006)
+    bridge = [inner[1], inner[1].lerp(mid, 0.6) + Vector((0, 0, 0.002)), mid, inner[-1].lerp(mid, 0.6) + Vector((0, 0, 0.002)), inner[-1]]
+    tube_obj("Acc_Glasses_Bridge", bridge, 0.0018, gold, sides=4)
+
+
+def push_off_glasses(p, margin):
+    for a, b in GLASSES["temples"]:
+        ab = b - a
+        t = max(0.0, min(1.0, (p - a).dot(ab) / ab.length_squared))
+        closest = a + ab * t
+        d = p - closest
+        if d.length < margin:
+            away = d.normalized() if d.length > 1e-5 else Vector((math.copysign(1, p.x), 0, 0))
+            p = closest + away * margin
+    return p
+
 def keep_out(p, head_bvh, margin):
     # head / skull
     loc, nrm, _, dist = head_bvh.find_nearest(p)
@@ -392,7 +513,8 @@ def keep_out(p, head_bvh, margin):
         else:
             p.y = max(p.y, 0.15)
             p.z = max(p.z, 1.35)
-    return p
+    # glasses temples: locks pass over or behind them, never through
+    return push_off_glasses(p, margin + 0.004)
 
 
 def build_locks(head_bvh, seed=7, count=40):
@@ -415,7 +537,7 @@ def build_locks(head_bvh, seed=7, count=40):
         fused = rng.random() < 0.16
         r0 = rng.uniform(0.0125, 0.019) * (1.55 if fused else 1.0)
         flatten = 1.6 if fused else rng.uniform(0.85, 1.15)
-        steps = 10
+        steps = 9  # 9 segments per lock: frees budget for the glasses, same silhouette
         step = length / steps
         nrm = rel.normalized()
         horiz = Vector((rel.x, rel.y, 0))
@@ -757,6 +879,8 @@ def weight_rule(name):
     if name.startswith("Hand_"):
         s = name[-1]
         return ("dist", [f"LowerArm_{s}", f"Hand_{s}"])
+    if name.startswith("Acc_Glasses"):
+        return ("rigid", "Head")
     if name.startswith("Acc_Ring"):
         return ("rigid", "Hand_R")
     if name.startswith("Shoes_"):
@@ -1030,6 +1154,7 @@ def build_variant(key, out_dir, save_blend=False, rig=False):
     reset_scene()
     head_bvh = build_head()
     build_face(head_bvh)
+    build_glasses(head_bvh)
     build_neck_hands()
     build_scalp()
     lock_stats = build_locks(head_bvh)

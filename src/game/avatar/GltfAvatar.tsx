@@ -10,6 +10,7 @@ import { dampFactor } from '../player/movement'
 import { playerState } from '../player/playerState'
 import { eyeOpenness } from './blink'
 import { AVATAR, type Locomotion } from './characterConfig'
+import { applyGlasses } from './glasses'
 import { LOCK_SWAY, createLockUniforms, patchLockSway, swayTarget } from './lockSway'
 import { clipTimeScale, selectLocomotion } from './locomotion'
 import { OUTLINE_NAME, createOutlineMaterial, toonify } from './toonify'
@@ -32,6 +33,7 @@ const GAITS: readonly Locomotion[] = ['Walk', 'Run']
 /** Toon look, lock sway shader and mixer for the generated avatar (idempotent per loaded scene). */
 function setupRig(scene: Object3D, animations: AnimationClip[]) {
   toonify(scene)
+  applyGlasses(scene, AVATAR.glasses)
   let uniforms = createLockUniforms()
   let bindScale = 1
   scene.traverse((o) => {

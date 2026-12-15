@@ -92,3 +92,9 @@
 | npx playwright test | all pass | 6/6 (workers: 1) | ✔ |
 | measure-perf (real GPU) | < 150 calls | spawn 829 fps / 90 calls; spawn-wide 1145 fps / 86 calls | ✔ |
 | feel / FPS in `npm run dev` on Gatta's side | — | NOT CHECKED BY ME | ⚠ |
+
+## Session: 2026-12-15 (Phase 3.5, personalisation)
+- **Glasses** (build_avatar.py, survives regeneration): thin black frame with a gold bridge and hinges, lightly tinted clear lenses; sunglasses variant (dark lenses, red #EF3E42 glint). `AVATAR.glasses` = 'clear' | 'sun' | 'none' (switches by material name: rig_character joins all objects). 19,930 tris. Renders in docs/screenshots/phase-3_5/ (face, 3/4, Idle/Walk/Run, side view for the temples).
+- **Senegal at Parcours** (senegal.ts, tested against the reference drawing): flag on a mast in the plaza corner and a smaller one on the facade, both waving in the vertex shader; DAKAR → BORDEAUX mural on the plaza-sw wall (dotted route, plane, French flag smaller on the Bordeaux side, dates from portfolio.ts with « À CONFIRMER »); baobab replacing the plaza tree; wax-inspired generated awning on Parcours; car rapide parked on the west street.
+- **Personal touches** (personal.ts): GATTA tag on the alley dumpster, a main-street roller shutter and the back of the court sign; « RECHERCHE ALTERNANCE » poster next to Contact with its own E prompt (opens CV & Contact); arcade cabinet, speakers + boombox + American football, easel outside Loisirs; LED ticker of the project titles near Projets; easter egg: a ginger cat asleep on crates at the alley's dead end, which wakes and watches the player.
+- Zones can now share a section (`key`); district/e2e tests updated.

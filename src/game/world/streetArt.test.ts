@@ -1,6 +1,7 @@
 import { describe, expect, it } from 'vitest'
 import { buildingParts, publicSpans } from './buildingKit'
 import { buildings, walkables } from './district'
+import { atlasLayout } from './signs'
 import { muralShapes, muralSpecs } from './streetArt'
 
 describe('murals', () => {
@@ -12,7 +13,7 @@ describe('murals', () => {
   })
 
   it('only paints facades kept free of windows', () => {
-    for (const m of murals) {
+    for (const m of murals.filter((x) => x.building)) {
       const b = buildings.find((x) => x.id === m.building)!
       expect(b.mural, m.building).toBe(m.side)
       const parts = buildingParts(b, publicSpans(b, walkables).filter((s) => s.side === m.side))
@@ -34,5 +35,25 @@ describe('murals', () => {
 
   it('gives each wall its own composition', () => {
     expect(JSON.stringify(muralShapes(murals[0]!))).not.toBe(JSON.stringify(muralShapes(murals[1]!)))
+  })
+
+  it('paints the DAKAR → BORDEAUX mural on the wall facing the plaza next to Parcours', () => {
+    const journey = murals.filter((m) => m.art === 'journey')
+    expect(journey).toHaveLength(1)
+    expect(journey[0]!.building).toBe('plaza-sw')
+  })
+
+  it('adds the personal decals: three GATTA tags, the poster, the car rapide, the easel canvas, the wax awning', () => {
+    const tags = murals.filter((m) => m.art === 'tag')
+    expect(tags).toHaveLength(3)
+    for (const t of tags) expect(t.text).toBe('GATTA')
+    for (const art of ['poster', 'car', 'canvas', 'wax'] as const) expect(murals.some((m) => m.art === art), art).toBe(true)
+  })
+
+  it('fits every mural and decal in the 2048 px atlas, small decals sharp enough for text', () => {
+    expect(() => atlasLayout(murals.map((m) => m.pixels), 2048)).not.toThrow()
+    for (const m of murals.filter((x) => x.art === 'tag' || x.art === 'poster')) {
+      expect(m.pixels[0] / m.size[0], m.id).toBeGreaterThanOrEqual(120)
+    }
   })
 })

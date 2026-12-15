@@ -61,4 +61,25 @@ describe('toonify', () => {
     toonify(root)
     expect(mesh.children.filter((c) => c.name === OUTLINE_NAME)).toHaveLength(1)
   })
+
+  it('makes clear glasses lenses see-through (tinted), without an outline', () => {
+    const root = new Group()
+    const lens = meshWith('toon_face_lens_clear', '#a9c4d6')
+    root.add(lens)
+    toonify(root)
+    const m = lens.material as unknown as MeshToonMaterial
+    expect(m.transparent).toBe(true)
+    expect(m.opacity).toBeGreaterThan(0.1)
+    expect(m.opacity).toBeLessThan(0.5)
+    expect(m.depthWrite).toBe(false)
+    expect(lens.children).toHaveLength(0)
+  })
+
+  it('keeps sunglasses lenses opaque', () => {
+    const root = new Group()
+    const lens = meshWith('toon_face_lens_sun', '#120e16')
+    root.add(lens)
+    toonify(root)
+    expect((lens.material as unknown as MeshToonMaterial).transparent).toBe(false)
+  })
 })

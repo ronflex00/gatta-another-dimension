@@ -12,6 +12,8 @@ export const OUTLINE_WIDTH = 0.0065
 const TOON_PREFIX = 'toon_'
 /** Small, already-dark face details: an outline would only thicken them. */
 const NO_OUTLINE_PREFIX = 'toon_face_'
+/** Clear glasses lenses (build_avatar.py): the only see-through avatar material. */
+const CLEAR_LENS = 'toon_face_lens_clear'
 
 /** Inverted-hull outline material (back faces pushed out along the normal). */
 export function createOutlineMaterial(): MeshBasicMaterial {
@@ -40,6 +42,12 @@ export function toonify(root: Object3D): void {
     if (!toon) {
       toon = new MeshToonMaterial({ color: (src as MeshStandardMaterial).color.clone(), gradientMap: toonRamp })
       toon.name = src.name
+      if (src.name === CLEAR_LENS) {
+        // lightly tinted glass: see the eyes through it, never hide what is behind
+        toon.transparent = true
+        toon.opacity = 0.28
+        toon.depthWrite = false
+      }
       cache.set(src.name, toon)
     }
     return toon

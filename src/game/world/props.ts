@@ -70,7 +70,8 @@ export function generateProps(): Prop[] {
   add('bench', 8.6, -2, -Q)
   add('bench', -4, 10, Math.PI)
   add('bench', 4, 10, Math.PI)
-  for (const [x, z] of [[-11, 4.5], [-11, -4.5], [11, 4.5], [11, -4.5]] as const) add('tree', x, z)
+  // (the fourth corner, in front of Parcours, holds the baobab: see personal.ts)
+  for (const [x, z] of [[-11, -4.5], [11, 4.5], [11, -4.5]] as const) add('tree', x, z)
   // potted plants flanking the plaza landmark doors
   for (const [x, z] of [[-12.3, -14.4], [-6.8, -14.4], [6.8, -14.4], [12.3, -14.4], [-3, 14.4], [3, 14.4]] as const) add('planter', x, z)
   add('bin', -6.2, 9.2)

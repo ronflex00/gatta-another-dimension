@@ -3,6 +3,7 @@ import { useEffect, useMemo, useState } from 'react'
 import { CanvasTexture, DoubleSide, MeshBasicMaterial, MeshToonMaterial, SRGBColorSpace, type BufferGeometry } from 'three'
 import { colors } from '../../design/tokens'
 import { toonRamp } from '../render/toon'
+import { drawCarPanel, drawJourney, drawPainting, drawPoster, drawTag, drawWax } from './artCanvas'
 import { atlasQuads } from './atlasQuads'
 import { NEON_GLSL } from './flicker'
 import { atlasLayout, fasciaLayout, signSpecs, type SignSpec, type Slot } from './signs'
@@ -64,7 +65,18 @@ function drawSign(ctx: CanvasRenderingContext2D, s: SignSpec, slot: Slot) {
   ctx.restore()
 }
 
+const ART = { journey: drawJourney, tag: drawTag, poster: drawPoster, car: drawCarPanel, canvas: drawPainting, wax: drawWax } as const
+
 function drawMural(ctx: CanvasRenderingContext2D, m: MuralSpec, slot: Slot) {
+  if (m.art && m.art !== 'auto') {
+    ctx.save()
+    ctx.beginPath()
+    ctx.rect(slot.x, slot.y, slot.w, slot.h)
+    ctx.clip()
+    ART[m.art](ctx, m, slot)
+    ctx.restore()
+    return
+  }
   const { x, y, w, h } = slot
   const px = (p: readonly [number, number]) => [x + p[0] * w, y + p[1] * h] as const
   ctx.save()
@@ -132,7 +144,7 @@ function makeAtlas<T>(size: number, items: readonly T[], pixels: (t: T) => [numb
 
 interface Built { signs: { geo: BufferGeometry; mat: MeshBasicMaterial }; murals: { geo: BufferGeometry; mat: MeshToonMaterial } }
 
-/** Neon signs (with flicker) and the street-art murals, each from one canvas atlas: two draw calls. */
+/** Neon signs (with flicker) and the street-art murals and decals, each from one canvas atlas: two draw calls. */
 export function Decals() {
   const [built, setBuilt] = useState<Built | null>(null)
   const time = useMemo(() => ({ value: 0 }), [])
@@ -162,7 +174,8 @@ export function Decals() {
         signs: { geo: atlasQuads(signs.map((x, i) => ({ ...x, slot: s.slots[i]! })), SIGN_ATLAS), mat: signMat },
         murals: {
           geo: atlasQuads(murals.map((x, i) => ({ ...x, slot: m.slots[i]! })), MURAL_ATLAS),
-          mat: new MeshToonMaterial({ map: m.tex, gradientMap: toonRamp }),
+          // alphaTest: tags are painted on a transparent background
+          mat: new MeshToonMaterial({ map: m.tex, gradientMap: toonRamp, alphaTest: 0.5 }),
         },
       }
       setBuilt(made)

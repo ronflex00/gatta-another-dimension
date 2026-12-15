@@ -79,3 +79,16 @@ Tool: `tools/measure-perf.mjs` (vite preview of `dist`, headless Chromium on the
   - a single shadow-casting sun, its 2048 shadow map following the player.
 - Not measured here: frame rate on a weaker integrated GPU, and the feel in `npm run dev` (Gatta tests it). SwiftShader (the CPU renderer used by the e2e) needs `workers: 1`: three parallel workers starved each other and timed out.
 - The life simulation clamps dt to 50 ms per frame, so below 20 fps it runs in slow motion instead of jumping. This is visible only on software rendering.
+
+## Phase 3.5: personal touches, performance (measured 2026-12-15)
+Same tool and machine as Phase 3.
+
+| View | Before (Phase 3) | After (Phase 3.5) |
+|------|------------------|-------------------|
+| spawn | 829 fps · 90 calls · 170,490 tris | 1027 fps · 91 calls · 180,234 tris |
+| spawn-wide | 1145 fps · 86 calls · 168,858 tris | 1141 fps · 88 calls · 178,998 tris |
+
+- FPS varies a lot between runs on this machine (the spawn value went up, not down): treat it as "well above 60", not as a precise number.
+- Draw calls added: +1 for the two waving flags (one merged cloth), +1 for the LED ticker (both faces in one geometry), up to +4 for the cat (body, tail, head, eyes or "z"), culled when out of view.
+- Added for free: every static model (mast, baobab, car rapide, dumpster, arcade, speakers, easel, ticker frame, crates, wall hardware) is merged into the existing city layers; the mural, the 3 GATTA tags, the poster, the car panels, the easel painting and the wax awning are painted into the existing mural atlas.
+- Flag of Senegal: checked against https://commons.wikimedia.org/wiki/File:Flag_of_Senegal.svg (900×600, bands of 300, star centred at (450, 300), circumradius 100, colours #00853F / #FDEF42 / #E31B23). No legal colour spec exists (https://crwflags.com/fotw/flags/sn.html); https://en.wikipedia.org/wiki/Flag_of_Senegal describes the same design.

@@ -56,6 +56,13 @@ describe('avatar GLB', () => {
     expect(locks).toBeLessThanOrEqual(6000)
   })
 
+  it('carries the glasses frame and both lens sets on their own primitives (switchable by material)', () => {
+    const names = meshes(gltf.scene).map((m) => (m.material as { name: string }).name)
+    for (const mat of ['toon_face_glasses', 'toon_face_glasses_gold', 'toon_face_lens_clear', 'toon_face_lens_sun', 'toon_face_lens_glint']) {
+      expect(names.filter((n) => n === mat).length, mat).toBeGreaterThanOrEqual(1)
+    }
+  })
+
   it('carries the per-vertex lock attributes used by the sway shader', () => {
     const lock = meshes(gltf.scene).find((m) => (m.material as { name: string }).name === AVATAR.lockMaterial)!
     const t = lock.geometry.getAttribute('_lockt')

@@ -61,8 +61,8 @@ describe('court lot (placeholder until the court arrives)', () => {
     for (const p of FLOOD_POOLS) expect(contains(COURT_AREA, p.x, p.z), JSON.stringify(p)).toBe(true)
   })
 
-  it('hangs the GATTA STREETBALL sign over the entrance, facing the plaza', () => {
-    expect(COURT_SIGN.text).toBe('GATTA STREETBALL')
+  it('hangs the court sign over the entrance, facing the plaza', () => {
+    expect(COURT_SIGN.text).toBe('221 COURT')
     expect(COURT_SIGN.pos[1]).toBeGreaterThan(4)
     expect(Math.abs(COURT_SIGN.pos[0])).toBeLessThan(0.5)
     expect(COURT_SIGN.pos[2]).toBeGreaterThan(COURT_AREA.z1)

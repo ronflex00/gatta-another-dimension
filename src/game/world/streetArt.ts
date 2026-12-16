@@ -1,12 +1,13 @@
 import { colors } from '../../design/tokens'
 import { placer, publicSpans } from './buildingKit'
 import { buildings, walkables, type Facing } from './district'
-import { personalArt, type ArtKind } from './personal'
+import { personalArt, type ArtKind, type Glyph } from './personal'
 import { createRng } from './rng'
 
 /**
  * Procedural street art: each mural is a seeded composition of flat shapes (bands, sunbursts,
- * circles, zigzags, stars, drips) and an original tag. Coordinates are normalised to the wall
+ * circles, zigzags, stars, drips) around an abstract character, without words (Phase 6: the city
+ * keeps its readable text for the section signs). Coordinates are normalised to the wall
  * (0…1, y down) and drawn into the mural atlas by streetArtCanvas.ts.
  */
 
@@ -25,6 +26,9 @@ export interface MuralSpec {
   pixels: [number, number]
   /** What is painted: a seeded composition (default), the journey mural or a personal decal. */
   art?: 'auto' | 'journey' | ArtKind
+  glyph?: Glyph
+  /** Seeded murals: an abstract character on the focal disc, or bold arrows around a target. */
+  motif?: 'character' | 'arrows'
   text?: string
 }
 
@@ -37,14 +41,12 @@ export type Shape =
 const ROT: Record<Facing, number> = { S: 0, N: Math.PI, E: Math.PI / 2, W: -Math.PI / 2 }
 const PX_PER_M = 64
 /** Decal resolution: text-heavy pieces get more pixels per metre. */
-const ART_PX: Record<ArtKind, number> = { tag: 128, poster: 256, car: 128, canvas: 256, wax: 96 }
+const ART_PX: Record<ArtKind, number> = { glyph: 96, poster: 256, car: 128, canvas: 256, wax: 96 }
 /** The blank wall facing the plaza beside Parcours carries the DAKAR → BORDEAUX mural. */
 const JOURNEY_WALL = 'plaza-sw'
-/** The wall behind the hoop carries the GATTA signature. */
-const COURT_WALL = 'lot-n'
+/** The dead end of the alley gets the one big character; the other walls get arrows. */
+const CHARACTER_WALL = 'alley-end'
 const PALETTE = [colors.red, colors.yellow, colors.cyan, colors.cream, colors.ink, '#7d4bb3', '#f07a3c']
-/** Original words only: the project's name and its themes. */
-const TAGS = ['GATTA', 'REBEL', 'DIMENSION', 'DAKAR → BDX', '221', 'CODE', 'HOOP']
 
 export function muralSpecs(): MuralSpec[] {
   const walls = buildings.filter((b) => b.mural).map((b): MuralSpec => {
@@ -57,13 +59,14 @@ export function muralSpecs(): MuralSpec[] {
       id: `mural-${b.id}`, building: b.id, side: span.side, seed: b.seed * 31, pos, size: [w, h], rotY: ROT[span.side],
       pixels: [Math.round(w * PX_PER_M), Math.round(h * PX_PER_M)],
       art: b.id === JOURNEY_WALL ? 'journey' : 'auto',
-      ...(b.id === COURT_WALL ? { text: 'GATTA' } : {}),
+      motif: b.id === CHARACTER_WALL ? 'character' : 'arrows',
     }
   })
   const decals = personalArt().map((a, i): MuralSpec => ({
     id: a.id, seed: 700 + i * 13, pos: a.pos, size: a.size, rotY: a.rotY, art: a.art,
     ...(a.tilt !== undefined ? { tilt: a.tilt } : {}),
     ...(a.text ? { text: a.text } : {}),
+    ...(a.glyph ? { glyph: a.glyph } : {}),
     pixels: [Math.round(a.size[0] * ART_PX[a.art]), Math.round(a.size[1] * ART_PX[a.art])],
   }))
   return [...walls, ...decals]
@@ -118,13 +121,37 @@ export function muralShapes(m: MuralSpec): Shape[] {
     }
     shapes.push({ kind: 'poly', color: pick(), points: pts })
   }
-  // the tag, then paint drips below it
-  const tagColor = rng.pick([colors.cream, colors.yellow, colors.red, colors.cyan])
-  shapes.push({ kind: 'tag', color: tagColor, outline: colors.ink, text: m.text ?? rng.pick(TAGS), size: rng.range(0.28, 0.42), tilt: rng.range(-0.12, 0.08), points: [[fx, fy]] })
+  if (m.motif !== 'character') {
+    // bold arrows flying out of the focal target
+    for (let k = rng.int(2, 3), i = 0; i < k; i++) {
+      const a = rng.range(0, Math.PI * 2)
+      const len = rng.range(0.3, 0.45)
+      const sx = (v: number, wv: number) => clamp(fx + (Math.cos(a) * v - Math.sin(a) * wv) / aspect)
+      const sy = (v: number, wv: number) => clamp(fy + Math.sin(a) * v + Math.cos(a) * wv)
+      const r0 = rad * 1.1
+      const t = 0.035
+      const pts: [number, number][] = [[r0, -t], [len - 0.06, -t], [len - 0.06, -t * 2.6], [len + 0.04, 0], [len - 0.06, t * 2.6], [len - 0.06, t], [r0, t]]
+      shapes.push({ kind: 'poly', color: rng.pick([colors.cream, colors.yellow, colors.red]), points: pts.map(([v, wv]) => [sx(v, wv), sy(v, wv)] as [number, number]) })
+    }
+    shapes.push({ kind: 'circle', color: pick(), points: [[fx, fy], [clamp(fx + (rad * 0.36) / aspect), fy]] })
+    return shapes
+  }
+  // the focal disc becomes an abstract character: two eyes, a grin, paint drips below
+  const eye = rad * 0.2
+  for (const side of [-1, 1]) {
+    const ex = clamp(fx + (side * rad * 0.34) / aspect)
+    const ey = clamp(fy - rad * 0.12)
+    shapes.push({ kind: 'circle', color: colors.cream, points: [[ex, ey], [clamp(ex + eye / aspect), ey]] })
+    shapes.push({ kind: 'circle', color: colors.ink, points: [[clamp(ex + (eye * 0.25) / aspect), ey], [clamp(ex + (eye * 0.75) / aspect), ey]] })
+  }
+  const grin: [number, number][] = []
+  for (let i = 0; i <= 6; i++) grin.push([clamp(fx + ((i / 6 - 0.5) * rad * 0.9) / aspect), clamp(fy + rad * 0.32 + (i % 2 ? rad * 0.1 : 0))])
+  const dripColor = rng.pick([colors.cream, colors.yellow, colors.red, colors.cyan])
+  shapes.push({ kind: 'stroke', color: dripColor, width: 0.018, points: grin })
   for (let k = rng.int(4, 8); k > 0; k--) {
-    const x = clamp(fx + rng.range(-0.3, 0.3))
-    const y = clamp(fy + rng.range(0.08, 0.18))
-    shapes.push({ kind: 'stroke', color: tagColor, width: 0.006, points: [[x, y], [x, clamp(y + rng.range(0.05, 0.2))]] })
+    const x = clamp(fx + rng.range(-rad, rad) / aspect)
+    const y = clamp(fy + rad * rng.range(0.8, 1))
+    shapes.push({ kind: 'stroke', color: dripColor, width: 0.006, points: [[x, y], [x, clamp(y + rng.range(0.05, 0.2))]] })
   }
   return shapes
 }

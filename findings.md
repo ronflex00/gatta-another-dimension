@@ -171,3 +171,32 @@ Same tool and machine. New `court` view: standing at the gate, looking at the ho
 | 5 SHOTS, ball in flight, low | 1282 fps · 80 calls | 1295 fps · 80 calls |
 - Low quality does not change the draw calls (lights cost per pixel, not calls). It gains ~13 % fps here, mostly from the two hidden spot lights and the smaller shadow map.
 - In the Playwright browser (swiftshader, CPU) the same scene runs at ~6 fps: that number only shows that the CPU fallback works.
+
+## Phase 6 — 0. Less « GATTA » in the city (2026-12-16)
+
+Rule applied: the name appears only where it means something — the intro and the site title, the small HUD/menu logo, the content overlays, and **one** signature in the world. Captures before/after of the same views: `docs/screenshots/phase-6/branding/before-*.png` / `after-*.png`; the two court names side by side: `court-names-compare.png`.
+
+### Inventory of the name in the 3D world and the UI
+| Where | Text | Decision | Replaced by |
+|---|---|---|---|
+| Intro (`Intro.tsx`) | « Gatta / Another Dimension » | keep | — |
+| Site title + meta (`index.html`) | « GATTA: ANOTHER DIMENSION » | keep | — |
+| HUD logo (`Hud.tsx`) | « Gatta // Another Dimension » | keep | — |
+| Content overlays, recruiter mode (`portfolio.ts` identity) | name, project title | keep | — |
+| « Recherche alternance » poster, bottom corner | « GATTA » | **keep: the one signature in the world** | — |
+| Court arch sign (`courtLot.ts`) | « GATTA STREETBALL » | replace | « 221 COURT » (default) or « STREETBALL »: Gatta picks; `?court=streetball` to compare |
+| Wall behind the hoop (`lot-n` mural) | big « GATTA » tag | replace | wordless composition: target + bold arrows |
+| Back of the court sign | « GATTA » tag | replace | chevron band (red / cream / yellow) |
+| Court floor, centre half-circle | « GATTA » tag | replace | ball emblem (ring + seams) |
+| Roller shutter, main street | « GATTA » tag | replace | abstract character on a slab with an arrow |
+| Alley dumpster | « GATTA » sticker | replace | round abstract character sticker |
+| LED ticker near Projets | « GATTA — ANOTHER DIMENSION » | replace | « ANOTHER DIMENSION » (name stripped from the title) |
+| Easel painting | « G. » signature | remove | — |
+| Alley-end mural | « DIMENSION » tag | replace (text density) | the one big abstract character |
+| West-end mural | « CODE » tag | replace (text density) | target + arrows |
+
+### Text density and hierarchy
+- `src/game/world/worldText.ts` lists every readable text in the world with its letter height; `worldText.test.ts` enforces: the name once (poster), no words on seeded murals, ≤ 4 worded shop blades (none on a section landmark), the 8 section signs with the largest letters, ≤ 36 texts in all.
+- Before → after: 55 → 35 readable texts (`worldTexts().length`); worded shop blades 17 → 4, the 13 others show a neon pictogram (cup, bowl, note, scissors, moon, key, flame, drop).
+- Letter heights: section signs 0.445 m (unchanged). The court sign was 0.49 m (bigger than the sections) → same panel height as a section sign (0.72 m). Blade letters capped at 0.30 m (were 0.63 m). The DAKAR → BORDEAUX mural's painted letters 1.04 m → 0.44 m (still readable from the plaza, see `after-journey.png`).
+- Kept on purpose: the Senegal references (flags, DAKAR → BORDEAUX mural, car rapide « 221 », wax awning, baobab) and the « Recherche alternance » poster.

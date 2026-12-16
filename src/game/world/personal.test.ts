@@ -113,9 +113,10 @@ describe('poster and LED ticker', () => {
     expect(new Set(zones.map((z) => z.key ?? z.id)).size).toBe(zones.length)
   })
 
-  it('scrolls every project title on the ticker', () => {
+  it('scrolls every project title on the ticker, without the owner’s name', () => {
     const text = tickerText(projects.map((p) => p.title))
-    for (const p of projects) expect(text).toContain(p.title.toUpperCase())
+    for (const p of projects) expect(text).toContain(p.title.replace(/^gatta\s*—\s*/i, '').toUpperCase())
+    expect(text).not.toMatch(/gatta/i)
     expect(TICKER.size[0]).toBeGreaterThan(2)
   })
 })

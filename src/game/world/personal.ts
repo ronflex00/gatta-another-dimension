@@ -1,5 +1,6 @@
 import { Euler, Quaternion, Vector3 } from 'three'
 import { colors } from '../../design/tokens'
+import { identity } from '../../data/portfolio'
 import type { Part } from './buildingKit'
 import { POSTER, walkables } from './district'
 import { sidewalkSteps } from './ground'
@@ -305,11 +306,14 @@ export function personalParts(): Part[] {
 
 // ——— decals painted into the mural atlas ———
 
-export type ArtKind = 'tag' | 'poster' | 'car' | 'canvas' | 'wax'
+export type ArtKind = 'glyph' | 'poster' | 'car' | 'canvas' | 'wax'
+/** Wordless street-art pieces. */
+export type Glyph = 'face' | 'figure' | 'chevrons' | 'emblem'
 
 export interface ArtQuad {
   id: string
   art: ArtKind
+  glyph?: Glyph
   pos: [number, number, number]
   size: [number, number]
   rotY: number
@@ -333,12 +337,13 @@ export function personalArt(): ArtQuad[] {
   const a = JOURNEY_AWNING
   const lift = a.thick / 2 + 0.006
   return [
-    // the GATTA signature: dumpster, roller shutter on the main street, back of the court sign
-    { id: 'tag-dumpster', art: 'tag', text: 'GATTA', pos: fixturePoint('dumpster', 0, 0.6, 0.506), size: [1.5, 0.62], rotY: 0 },
-    { id: 'tag-shutter', art: 'tag', text: 'GATTA', pos: [-5.865, 1.5, -45.6], size: [3.4, 1.5], rotY: Q },
-    { id: 'tag-court', art: 'tag', text: 'GATTA', pos: [0, 5.45, -60.99], size: [7.4, 1.1], rotY: Math.PI },
-    // painted on the court floor inside the centre half-circle, readable from the gate (lies flat: tilt 90°)
-    { id: 'tag-floor', art: 'tag', text: 'GATTA', pos: [0, 0.033, -66.72], size: [2.6, 0.8], rotY: 0, tilt: Q },
+    // street art without words (Phase 6): an abstract character on the dumpster and on a roller
+    // shutter, a chevron band on the back of the court sign, a ball emblem on the court floor
+    { id: 'piece-dumpster', art: 'glyph', glyph: 'face', pos: fixturePoint('dumpster', 0, 0.6, 0.506), size: [1.5, 0.62], rotY: 0 },
+    { id: 'piece-shutter', art: 'glyph', glyph: 'figure', pos: [-5.865, 1.5, -45.6], size: [3.4, 1.5], rotY: Q },
+    { id: 'band-court', art: 'glyph', glyph: 'chevrons', pos: [0, 5.45, -60.99], size: [6.4, 0.62], rotY: Math.PI },
+    // lies flat on the court floor inside the centre half-circle (tilt 90°)
+    { id: 'emblem-floor', art: 'glyph', glyph: 'emblem', pos: [0, 0.033, -66.72], size: [1.5, 1.5], rotY: 0, tilt: Q },
     { id: 'poster', art: 'poster', pos: POSTER.pos, size: POSTER.size, rotY: POSTER.rotY },
     ...[1, -1].map((side): ArtQuad => ({
       id: `car-${side > 0 ? 'right' : 'left'}`, art: 'car',
@@ -365,8 +370,10 @@ export const TICKER = {
   size: [2.6, 0.5] as [number, number],
 }
 
+/** The project titles, without the owner's name (this portfolio shows as « ANOTHER DIMENSION »). */
 export function tickerText(titles: readonly string[]): string {
-  return titles.map((t) => t.toUpperCase()).join('   •   ') + '   •   '
+  const owner = new RegExp(`^${identity.shortName}\\s*[—:–-]\\s*`, 'i')
+  return titles.map((t) => t.replace(owner, '').toUpperCase()).join('   •   ') + '   •   '
 }
 
 // ——— the alley cat ———

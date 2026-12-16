@@ -156,60 +156,124 @@ export function drawJourney(ctx: CanvasRenderingContext2D, m: MuralSpec, { x, y,
   }
 }
 
-// ——— GATTA tag (transparent background) ———
+// ——— wordless street-art pieces (transparent background) ———
 
-export function drawTag(ctx: CanvasRenderingContext2D, m: MuralSpec, { x, y, w, h }: Slot) {
+const outlined = (ctx: CanvasRenderingContext2D, fill: string, lw: number) => {
+  ctx.lineJoin = 'round'
+  ctx.lineWidth = lw
+  ctx.strokeStyle = colors.ink
+  ctx.fillStyle = fill
+  ctx.fill()
+  ctx.stroke()
+}
+
+/** An abstract round character: a head, two eyes, a grin, paint drips. */
+function character(ctx: CanvasRenderingContext2D, cx: number, cy: number, r: number, fill: string, rng: ReturnType<typeof createRng>) {
+  ctx.beginPath()
+  ctx.arc(cx, cy, r, 0, Math.PI * 2)
+  outlined(ctx, fill, r * 0.12)
+  for (const side of [-1, 1]) {
+    ctx.beginPath()
+    ctx.ellipse(cx + side * r * 0.36, cy - r * 0.12, r * 0.2, r * 0.26, 0, 0, Math.PI * 2)
+    outlined(ctx, colors.cream, r * 0.07)
+    ctx.beginPath()
+    ctx.arc(cx + side * r * 0.36 + r * 0.06, cy - r * 0.08, r * 0.09, 0, Math.PI * 2)
+    ctx.fillStyle = colors.ink
+    ctx.fill()
+  }
+  ctx.beginPath()
+  ctx.moveTo(cx - r * 0.42, cy + r * 0.34)
+  for (let i = 1; i <= 6; i++) ctx.lineTo(cx - r * 0.42 + (i * r * 0.84) / 6, cy + r * (i % 2 ? 0.46 : 0.34))
+  ctx.lineWidth = r * 0.08
+  ctx.strokeStyle = colors.ink
+  ctx.stroke()
+  ctx.fillStyle = fill
+  for (let k = 0; k < 5; k++) ctx.fillRect(cx + rng.range(-r * 0.7, r * 0.7), cy + r * 0.85, Math.max(2, r * 0.07), rng.range(r * 0.2, r * 0.6))
+}
+
+export function drawGlyph(ctx: CanvasRenderingContext2D, m: MuralSpec, { x, y, w, h }: Slot) {
   const rng = createRng(m.seed)
-  const t = m.text ?? 'GATTA'
   const fill = rng.pick([colors.yellow, colors.red, colors.cyan])
   ctx.save()
-  ctx.translate(x + w / 2, y + h * 0.46)
-  ctx.rotate(rng.range(-0.08, 0.04))
-  const size = fit(ctx, t, (n) => display(n), w * 0.86, h * 0.8)
-  ctx.font = display(size)
-  ctx.textAlign = 'center'
-  ctx.textBaseline = 'middle'
-  ctx.lineJoin = 'round'
-  ctx.lineWidth = size * 0.2
-  ctx.strokeStyle = colors.ink
-  ctx.strokeText(t, 0, 0)
-  ctx.lineWidth = size * 0.08
-  ctx.strokeStyle = colors.cream
-  ctx.strokeText(t, 0, 0)
-  ctx.fillStyle = fill
-  ctx.fillText(t, 0, 0)
-  // highlight stroke and drips
-  ctx.lineWidth = size * 0.03
-  ctx.strokeStyle = colors.cream
-  ctx.strokeText(t, -size * 0.03, -size * 0.04)
-  const half = ctx.measureText(t).width / 2
-  ctx.fillStyle = fill
-  for (let k = 0; k < 6; k++) {
-    const dx = rng.range(-half, half)
-    ctx.fillRect(dx, size * 0.3, Math.max(2, size * 0.04), rng.range(size * 0.08, size * 0.25))
+  if (m.glyph === 'face') {
+    character(ctx, x + w * 0.5, y + h * 0.42, h * 0.34, fill, rng)
+  } else if (m.glyph === 'figure') {
+    // a slanted slab, an arrow pointing down the street and the character riding it
+    ctx.beginPath()
+    ctx.moveTo(x + w * 0.06, y + h * 0.78)
+    ctx.lineTo(x + w * 0.2, y + h * 0.18)
+    ctx.lineTo(x + w * 0.94, y + h * 0.08)
+    ctx.lineTo(x + w * 0.82, y + h * 0.7)
+    ctx.closePath()
+    outlined(ctx, colors.red, h * 0.03)
+    ctx.beginPath()
+    ctx.moveTo(x + w * 0.38, y + h * 0.36)
+    ctx.lineTo(x + w * 0.66, y + h * 0.32)
+    ctx.lineTo(x + w * 0.65, y + h * 0.2)
+    ctx.lineTo(x + w * 0.86, y + h * 0.4)
+    ctx.lineTo(x + w * 0.67, y + h * 0.6)
+    ctx.lineTo(x + w * 0.66, y + h * 0.48)
+    ctx.lineTo(x + w * 0.38, y + h * 0.52)
+    ctx.closePath()
+    outlined(ctx, colors.yellow, h * 0.025)
+    character(ctx, x + w * 0.24, y + h * 0.45, h * 0.28, colors.cream, rng)
+  } else if (m.glyph === 'chevrons') {
+    const n = 9
+    const cw = w / n
+    for (let i = 0; i < n; i++) {
+      ctx.beginPath()
+      ctx.moveTo(x + i * cw, y + h * 0.1)
+      ctx.lineTo(x + i * cw + cw * 0.5, y + h * 0.1)
+      ctx.lineTo(x + i * cw + cw, y + h * 0.5)
+      ctx.lineTo(x + i * cw + cw * 0.5, y + h * 0.9)
+      ctx.lineTo(x + i * cw, y + h * 0.9)
+      ctx.lineTo(x + i * cw + cw * 0.5, y + h * 0.5)
+      ctx.closePath()
+      outlined(ctx, [colors.red, colors.cream, colors.yellow][i % 3]!, h * 0.04)
+    }
+  } else {
+    // emblem: a ring with ball seams, painted on the court floor
+    const cx = x + w / 2
+    const cy = y + h / 2
+    const r = Math.min(w, h) * 0.44
+    ctx.lineWidth = r * 0.09
+    ctx.strokeStyle = colors.cream
+    ctx.beginPath()
+    ctx.arc(cx, cy, r, 0, Math.PI * 2)
+    ctx.stroke()
+    ctx.fillStyle = colors.red
+    ctx.beginPath()
+    ctx.arc(cx, cy, r * 0.62, 0, Math.PI * 2)
+    ctx.fill()
+    ctx.lineWidth = r * 0.06
+    ctx.strokeStyle = colors.ink
+    ctx.beginPath()
+    ctx.moveTo(cx - r * 0.62, cy)
+    ctx.lineTo(cx + r * 0.62, cy)
+    ctx.moveTo(cx, cy - r * 0.62)
+    ctx.lineTo(cx, cy + r * 0.62)
+    ctx.stroke()
+    for (const side of [-1, 1]) {
+      ctx.beginPath()
+      ctx.arc(cx + side * r * 0.95, cy, r * 0.62, Math.PI - 0.9, Math.PI + 0.9, side < 0)
+      ctx.stroke()
+    }
   }
-  // a crown above the tag: the signature
-  ctx.strokeStyle = colors.ink
-  ctx.lineWidth = size * 0.07
-  ctx.fillStyle = colors.yellow
-  ctx.beginPath()
-  const cx = half * 0.75
-  const cy = -size * 0.55
-  const c = size * 0.22
-  ctx.moveTo(cx - c, cy + c * 0.5)
-  ctx.lineTo(cx - c, cy - c * 0.4)
-  ctx.lineTo(cx - c * 0.5, cy)
-  ctx.lineTo(cx, cy - c * 0.6)
-  ctx.lineTo(cx + c * 0.5, cy)
-  ctx.lineTo(cx + c, cy - c * 0.4)
-  ctx.lineTo(cx + c, cy + c * 0.5)
-  ctx.closePath()
-  ctx.stroke()
-  ctx.fill()
   ctx.restore()
 }
 
 // ——— RECHERCHE ALTERNANCE poster ———
+
+/** The poster's lines with their box height (share of the poster's height). */
+export const POSTER_LINES = [
+  { text: 'RECHERCHE', h: 0.16 },
+  { text: 'ALTERNANCE', h: 0.14 },
+  { text: 'DEV FRONT', h: 0.14 },
+  { text: '/ UI-UX', h: 0.12 },
+  { text: 'BORDEAUX · PARLONS-EN', h: 0.05 },
+  { text: '[E]  CV & CONTACT', h: 0.11 },
+  { text: 'GATTA', h: 0.06 },
+] as const
 
 export function drawPoster(ctx: CanvasRenderingContext2D, _m: MuralSpec, { x, y, w, h }: Slot) {
   ctx.fillStyle = colors.cream
@@ -310,7 +374,6 @@ export function drawPainting(ctx: CanvasRenderingContext2D, m: MuralSpec, { x, y
     ctx.quadraticCurveTo(x + w * rng.range(0.3, 0.7), y0 + h * rng.range(-0.2, 0.2), x + w * rng.range(0.6, 0.95), y0 + h * rng.range(-0.1, 0.1))
     ctx.stroke()
   }
-  text(ctx, 'G.', (n) => display(n), x + w * 0.74, y + h * 0.86, w * 0.2, h * 0.1, colors.ink)
 }
 
 // ——— wax-inspired awning ———

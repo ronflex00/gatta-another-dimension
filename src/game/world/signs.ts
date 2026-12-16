@@ -21,20 +21,36 @@ export interface SignSpec {
   pixels: [number, number]
   /** 0 = steady; otherwise this sign stutters like a failing tube. */
   flicker: number
+  /** Blade signs: a neon pictogram drawn instead of the shop's name. */
+  glyph?: Pictogram
 }
+
+export type Pictogram = 'cup' | 'bowl' | 'note' | 'scissors' | 'moon' | 'key' | 'flame' | 'drop'
+/** Shop blades that may carry words (the rest show a pictogram). */
+export const MAX_TEXT_BLADES = 4
 
 /** Real brands never appear on signs (checked by the tests). */
 export const BRAND_BLOCKLIST = ['nike', 'adidas', 'supreme', 'jordan', 'coca', 'pepsi', 'mcdonald', 'starbucks', 'kfc', 'burger king', 'puma', 'redbull', 'red bull']
 
-/** Original shop names for the projecting blade signs. */
-const SHOP_NAMES = ['CAFÉ', 'RAMEN', 'HÔTEL', 'LAVERIE', 'DISQUES', 'BARBIER', 'PHO 221', 'NUIT', 'KARAOKÉ', 'ATELIER', 'TACOS', 'ÉPICES', 'SNEAKS', 'VINYLE', 'GRILL']
+/** Original shops for the projecting blade signs: a name, and the pictogram shown instead of it. */
+const SHOPS: readonly { name: string; glyph: Pictogram }[] = [
+  { name: 'CAFÉ', glyph: 'cup' }, { name: 'RAMEN', glyph: 'bowl' }, { name: 'HÔTEL', glyph: 'key' },
+  { name: 'LAVERIE', glyph: 'drop' }, { name: 'DISQUES', glyph: 'note' }, { name: 'BARBIER', glyph: 'scissors' },
+  { name: 'PHO 221', glyph: 'bowl' }, { name: 'NUIT', glyph: 'moon' }, { name: 'KARAOKÉ', glyph: 'note' },
+  { name: 'ATELIER', glyph: 'scissors' }, { name: 'TACOS', glyph: 'flame' }, { name: 'ÉPICES', glyph: 'flame' },
+  { name: 'VINYLE', glyph: 'note' }, { name: 'GRILL', glyph: 'flame' }, { name: 'BAR', glyph: 'cup' },
+  { name: 'SNACK', glyph: 'cup' }, { name: 'PRESSING', glyph: 'drop' },
+]
+/** Blade letters stay well under the section signs' (those must remain the most legible text). */
+const BLADE_LETTER_MAX = 0.3
 const NEONS = [colors.red, colors.yellow, colors.cyan]
 const ACCENT: Record<string, string> = {
   about: colors.red, projects: colors.yellow, experience: colors.cyan, skills: colors.red,
   education: colors.yellow, journey: colors.cyan, hobbies: colors.red, contact: colors.yellow,
 }
 const ROT: Record<Facing, number> = { S: 0, N: Math.PI, E: Math.PI / 2, W: -Math.PI / 2 }
-const PX_PER_M = 128
+export const SIGN_PX_PER_M = 128
+const PX_PER_M = SIGN_PX_PER_M
 
 export function signSpecs(): SignSpec[] {
   const out: SignSpec[] = []
@@ -56,16 +72,22 @@ export function signSpecs(): SignSpec[] {
     pixels: [Math.round(COURT_SIGN.size[0] * PX_PER_M), Math.round(COURT_SIGN.size[1] * PX_PER_M)], flicker: 0,
   })
   const rng = createRng(2211)
-  const names = [...SHOP_NAMES]
+  const shops = [...SHOPS]
+  const sectionIds = new Set<string>(sections.map((x) => x.id))
+  let worded = 0
   for (const b of buildings) {
     for (const p of buildingParts(b, publicSpans(b, walkables))) {
       if (p.tag !== 'blade-bracket' || p.pos[1] < 5) continue // one blade per upper bracket
       const alongX = p.size[2] > p.size[0] // bracket depth runs along z → facade faces N/S
-      const text = names.splice(rng.int(0, names.length - 1), 1)[0] ?? 'BAR'
+      const shop = shops.splice(rng.int(0, shops.length - 1), 1)[0] ?? { name: 'BAR', glyph: 'cup' as const }
+      // words only away from the section landmarks, and only a few: the rest is a neon pictogram
+      const words = !sectionIds.has(b.id) && worded < MAX_TEXT_BLADES && rng.chance(0.5)
+      if (words) worded++
       out.push({
-        id: `blade-${b.id}`, text, style: 'blade', color: rng.pick(NEONS),
+        id: `blade-${b.id}`, text: shop.name, style: 'blade', color: rng.pick(NEONS),
         pos: [p.pos[0], 5.4, p.pos[2]], size: [0.9, 2.1], rotY: alongX ? Math.PI / 2 : 0,
         pixels: [Math.round(0.9 * PX_PER_M), Math.round(2.1 * PX_PER_M)], flicker: rng.chance(0.2) ? rng.range(1, 9) : 0,
+        ...(words ? {} : { glyph: shop.glyph }),
       })
     }
   }
@@ -114,4 +136,11 @@ export function fasciaLayout(measureTitle: Measure, measureSub: Measure, w: numb
   let titleSize = Math.floor(h * 0.62)
   while (measureTitle(text, titleSize) > w - subW - pad - 20 && titleSize > 8) titleSize--
   return { titleSize, titleX: pad, subSize, subX }
+}
+
+/** Font size (px) of a blade sign's vertical letters. */
+export function bladeLetterPx(s: Pick<SignSpec, 'text' | 'pixels'>): number {
+  const [w, h] = s.pixels
+  const step = (h - 30) / Math.max([...s.text].length, 4)
+  return Math.floor(Math.min(step * 0.95, w * 0.7, BLADE_LETTER_MAX * SIGN_PX_PER_M))
 }

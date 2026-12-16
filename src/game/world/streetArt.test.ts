@@ -1,4 +1,5 @@
 import { describe, expect, it } from 'vitest'
+import { colors } from '../../design/tokens'
 import { buildingParts, publicSpans } from './buildingKit'
 import { buildings, walkables } from './district'
 import { atlasLayout } from './signs'
@@ -43,22 +44,25 @@ describe('murals', () => {
     expect(journey[0]!.building).toBe('plaza-sw')
   })
 
-  it('adds the personal decals: four GATTA tags (dumpster, shutter, court sign, court floor), the poster, the car rapide, the easel canvas, the wax awning', () => {
-    const tags = murals.filter((m) => m.art === 'tag')
-    expect(tags).toHaveLength(4)
-    for (const t of tags) expect(t.text).toBe('GATTA')
+  it('adds the personal decals: four wordless pieces (dumpster, shutter, court sign, court floor), the poster, the car rapide, the easel canvas, the wax awning', () => {
+    const pieces = murals.filter((m) => m.art === 'glyph')
+    expect(pieces.map((m) => m.glyph).sort()).toEqual(['chevrons', 'emblem', 'face', 'figure'])
+    for (const t of pieces) expect(t.text).toBeUndefined()
     for (const art of ['poster', 'car', 'canvas', 'wax'] as const) expect(murals.some((m) => m.art === art), art).toBe(true)
   })
 
   it('fits every mural and decal in the 2048 px atlas, small decals sharp enough for text', () => {
     expect(() => atlasLayout(murals.map((m) => m.pixels), 2048)).not.toThrow()
-    for (const m of murals.filter((x) => x.art === 'tag' || x.art === 'poster')) {
+    for (const m of murals.filter((x) => x.art === 'poster')) {
       expect(m.pixels[0] / m.size[0], m.id).toBeGreaterThanOrEqual(120)
     }
   })
 
-  it('signs the wall behind the hoop with the GATTA graffiti', () => {
-    const wall = murals.find((m) => m.building === 'lot-n')!
-    expect(muralShapes(wall).find((s) => s.kind === 'tag')).toMatchObject({ text: 'GATTA' })
+  it('paints one big abstract character (eyes, grin), at the alley’s dead end, without words', () => {
+    expect(murals.filter((m) => m.motif === 'character').map((m) => m.building)).toEqual(['alley-end'])
+    const wall = murals.find((m) => m.building === 'alley-end')!
+    const shapes = muralShapes(wall)
+    expect(shapes.some((s) => s.kind === 'tag')).toBe(false)
+    expect(shapes.filter((s) => s.kind === 'circle' && s.color === colors.cream).length).toBeGreaterThanOrEqual(2)
   })
 })

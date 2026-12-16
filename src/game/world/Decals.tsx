@@ -3,10 +3,10 @@ import { useEffect, useMemo, useState } from 'react'
 import { CanvasTexture, DoubleSide, MeshBasicMaterial, MeshToonMaterial, SRGBColorSpace, type BufferGeometry } from 'three'
 import { colors } from '../../design/tokens'
 import { toonRamp } from '../render/toon'
-import { drawCarPanel, drawJourney, drawPainting, drawPoster, drawTag, drawWax } from './artCanvas'
+import { drawCarPanel, drawGlyph, drawJourney, drawPainting, drawPoster, drawWax } from './artCanvas'
 import { atlasQuads } from './atlasQuads'
 import { NEON_GLSL } from './flicker'
-import { atlasLayout, fasciaLayout, signSpecs, type SignSpec, type Slot } from './signs'
+import { atlasLayout, bladeLetterPx, fasciaLayout, signSpecs, type Pictogram, type SignSpec, type Slot } from './signs'
 import { muralShapes, muralSpecs, type MuralSpec } from './streetArt'
 
 const SIGN_ATLAS = 2048
@@ -56,16 +56,65 @@ function drawSign(ctx: CanvasRenderingContext2D, s: SignSpec, slot: Slot) {
       ctx.fillStyle = colors.cream
       ctx.fillText(s.sub.toUpperCase(), x + l.subX, y + h / 2 + 2)
     }
+  } else if (s.glyph) {
+    ctx.shadowColor = s.color
+    ctx.lineCap = 'round'
+    ctx.lineJoin = 'round'
+    for (const [color, blur, width] of [[s.color, 18, 7], ['#fff6ea', 4, 2.5]] as const) {
+      ctx.strokeStyle = color
+      ctx.shadowBlur = blur
+      ctx.lineWidth = width
+      pictogram(ctx, s.glyph, x + w / 2, y + h / 2, w * 0.36)
+    }
   } else {
     const letters = [...s.text]
     const step = (h - 30) / Math.max(letters.length, 4)
-    const size = Math.floor(Math.min(step * 0.95, w * 0.7))
+    const size = bladeLetterPx(s)
     letters.forEach((ch, i) => glowText(ch, `700 ${size}px "Barlow Condensed"`, x + w / 2, y + 15 + step * (i + 0.5) + (h - 30 - step * letters.length) / 2, 'center'))
   }
   ctx.restore()
 }
 
-const ART = { journey: drawJourney, tag: drawTag, poster: drawPoster, car: drawCarPanel, canvas: drawPainting, wax: drawWax } as const
+/** Neon line pictograms for the shop blades (stroked with the current style), centred on (cx, cy). */
+function pictogram(ctx: CanvasRenderingContext2D, g: Pictogram, cx: number, cy: number, r: number) {
+  ctx.beginPath()
+  switch (g) {
+    case 'cup':
+      ctx.moveTo(cx - r * 0.7, cy - r * 0.4); ctx.lineTo(cx - r * 0.55, cy + r * 0.6); ctx.lineTo(cx + r * 0.45, cy + r * 0.6); ctx.lineTo(cx + r * 0.6, cy - r * 0.4); ctx.closePath()
+      ctx.moveTo(cx + r * 0.62, cy - r * 0.2); ctx.arc(cx + r * 0.7, cy + r * 0.05, r * 0.25, -Math.PI / 2, Math.PI / 2)
+      for (const dx of [-0.3, 0, 0.3]) { ctx.moveTo(cx + r * dx, cy - r * 0.6); ctx.quadraticCurveTo(cx + r * (dx + 0.15), cy - r * 0.8, cx + r * dx, cy - r)}
+      break
+    case 'bowl':
+      ctx.moveTo(cx - r, cy - r * 0.1); ctx.quadraticCurveTo(cx, cy + r * 1.3, cx + r, cy - r * 0.1); ctx.closePath()
+      ctx.moveTo(cx - r * 0.2, cy - r * 0.2); ctx.lineTo(cx + r * 0.7, cy - r); ctx.moveTo(cx, cy - r * 0.2); ctx.lineTo(cx + r * 0.9, cy - r * 0.9)
+      break
+    case 'note':
+      ctx.arc(cx - r * 0.45, cy + r * 0.55, r * 0.28, 0, Math.PI * 2)
+      ctx.moveTo(cx - r * 0.17, cy + r * 0.55); ctx.lineTo(cx - r * 0.17, cy - r * 0.8); ctx.lineTo(cx + r * 0.6, cy - r * 0.45)
+      break
+    case 'scissors':
+      ctx.arc(cx - r * 0.35, cy + r * 0.6, r * 0.25, 0, Math.PI * 2); ctx.moveTo(cx + r * 0.6, cy + r * 0.6); ctx.arc(cx + r * 0.35, cy + r * 0.6, r * 0.25, 0, Math.PI * 2)
+      ctx.moveTo(cx - r * 0.25, cy + r * 0.38); ctx.lineTo(cx + r * 0.35, cy - r); ctx.moveTo(cx + r * 0.25, cy + r * 0.38); ctx.lineTo(cx - r * 0.35, cy - r)
+      break
+    case 'moon':
+      ctx.arc(cx, cy, r * 0.8, Math.PI * 0.3, Math.PI * 1.7); ctx.quadraticCurveTo(cx - r * 0.1, cy, cx + r * 0.47, cy + r * 0.65)
+      break
+    case 'key':
+      ctx.arc(cx, cy - r * 0.55, r * 0.35, 0, Math.PI * 2); ctx.moveTo(cx, cy - r * 0.2); ctx.lineTo(cx, cy + r)
+      ctx.moveTo(cx, cy + r * 0.6); ctx.lineTo(cx + r * 0.35, cy + r * 0.6); ctx.moveTo(cx, cy + r * 0.85); ctx.lineTo(cx + r * 0.3, cy + r * 0.85)
+      break
+    case 'flame':
+      ctx.moveTo(cx, cy + r); ctx.quadraticCurveTo(cx - r * 0.9, cy + r * 0.5, cx - r * 0.2, cy - r * 0.3); ctx.quadraticCurveTo(cx - r * 0.1, cy - r * 0.7, cx, cy - r)
+      ctx.quadraticCurveTo(cx + r * 0.9, cy - r * 0.1, cx + r * 0.5, cy + r * 0.6); ctx.quadraticCurveTo(cx + r * 0.3, cy + r, cx, cy + r)
+      break
+    case 'drop':
+      ctx.moveTo(cx, cy - r); ctx.quadraticCurveTo(cx + r * 0.8, cy + r * 0.1, cx + r * 0.55, cy + r * 0.55); ctx.arc(cx, cy + r * 0.4, r * 0.58, 0.2, Math.PI - 0.2); ctx.quadraticCurveTo(cx - r * 0.8, cy + r * 0.1, cx, cy - r)
+      break
+  }
+  ctx.stroke()
+}
+
+const ART = { journey: drawJourney, glyph: drawGlyph, poster: drawPoster, car: drawCarPanel, canvas: drawPainting, wax: drawWax } as const
 
 function drawMural(ctx: CanvasRenderingContext2D, m: MuralSpec, slot: Slot) {
   if (m.art && m.art !== 'auto') {

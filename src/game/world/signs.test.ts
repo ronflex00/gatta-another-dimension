@@ -18,9 +18,9 @@ describe('signSpecs', () => {
     }
   })
 
-  it('lights the GATTA STREETBALL sign over the court entrance', () => {
+  it('lights the court sign (221 COURT by default) over the court entrance', () => {
     const court = specs.find((s) => s.id === 'court')
-    expect(court?.text).toBe('GATTA STREETBALL')
+    expect(court?.text).toBe('221 COURT')
     expect(court?.pos).toEqual(COURT_SIGN.pos)
     expect(court?.flicker).toBe(0)
   })

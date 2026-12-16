@@ -167,11 +167,12 @@ export function journeyMural(wallW: number, wallH: number): JourneyMural {
   const cityY = routeY + 0.07
   return {
     texts: [
-      { text: 'PARCOURS', style: 'kicker', x: 0.3, y: 0.04, w: 0.4, h: 0.08 },
-      { text: 'DAKAR', style: 'city', x: 0.04, y: cityY, w: 0.42, h: 0.13 },
-      { text: 'BORDEAUX', style: 'city', x: 0.54, y: cityY, w: 0.42, h: 0.13 },
-      { text: confirmLabel('Sénégal'), style: 'date', x: 0.04, y: cityY + 0.15, w: 0.42, h: 0.06 },
-      { text: confirmLabel('Bordeaux'), style: 'date', x: 0.54, y: cityY + 0.15, w: 0.42, h: 0.06 },
+      // painted letters stay under the section signs' (those are the most legible text in the city)
+      { text: 'PARCOURS', style: 'kicker', x: 0.3, y: 0.06, w: 0.4, h: 0.05 },
+      { text: 'DAKAR', style: 'city', x: 0.04, y: cityY, w: 0.42, h: 0.055 },
+      { text: 'BORDEAUX', style: 'city', x: 0.54, y: cityY, w: 0.42, h: 0.055 },
+      { text: confirmLabel('Sénégal'), style: 'date', x: 0.04, y: cityY + 0.07, w: 0.42, h: 0.04 },
+      { text: confirmLabel('Bordeaux'), style: 'date', x: 0.54, y: cityY + 0.07, w: 0.42, h: 0.04 },
     ],
     flags: [sn, fr],
     route,

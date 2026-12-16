@@ -87,8 +87,9 @@ test('phase 3: walk the district, every section prompt, pigeons, no console erro
     for (let i = 0; i < 6; i++) ys.push(mesh.instanceMatrix.array[i * 16 + 13]!)
     return ys
   })
-  // the plaza flock (first 6 instances, FLOCK_HOMES[0]) has not been disturbed yet: all pecking
-  expect(Math.max(...(await birdsY()))).toBeLessThan(0.5)
+  // the plaza flock (first 6 instances, FLOCK_HOMES[0]) is on the ground, pecking (the prompt tour
+  // above may have scared it a moment ago: wait for it to land again)
+  await expect.poll(async () => Math.max(...(await birdsY())), { timeout: 15_000 }).toBeLessThan(0.5)
   await teleport(page, -6, 6)
   await expect.poll(async () => (await birdsY()).filter((y) => y > 1).length, { timeout: 10_000 }).toBeGreaterThanOrEqual(5)
   await page.screenshot({ path: `${SHOTS}/04-pigeons.png` })

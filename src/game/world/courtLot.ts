@@ -4,7 +4,7 @@ import { rect, type Rect } from './rect'
 
 /**
  * Court lot dressing for Phase 3: the fenced area where Phase 4 builds the half-court, floodlight
- * masts and an entrance arch with the GATTA STREETBALL sign, all visible from the main street.
+ * masts and an entrance arch with the court's sign (221 COURT or STREETBALL), all visible from the main street.
  */
 
 /** Fenced court area; the opening faces the main street (south side, +z). */
@@ -27,11 +27,24 @@ export const FLOOD_POOLS: readonly { x: number; z: number; size: number }[] = MA
   return { x: x + ((cx - x) / d) * 4, z: z + ((cz - z) / d) * 4, size: 11 }
 })
 
+/** The two names proposed for the court (Phase 6): Gatta picks one. */
+export const COURT_NAMES = { court221: '221 COURT', streetball: 'STREETBALL' } as const
+
+export type CourtName = keyof typeof COURT_NAMES
+/** Default name; `?court=streetball` or `?court=court221` overrides it (to compare both). */
+export const COURT_NAME: CourtName = 'court221'
+
+function courtName(): string {
+  const q = typeof location === 'undefined' ? null : new URLSearchParams(location.search).get('court')
+  return COURT_NAMES[q && q in COURT_NAMES ? (q as CourtName) : COURT_NAME]
+}
+
 export const COURT_SIGN = {
-  text: 'GATTA STREETBALL',
+  text: courtName(),
   sub: 'TERRAIN · 5 SHOTS CHALLENGE',
   pos: [0, 5.45, GATE_Z + 0.24] as [number, number, number],
-  size: [8, 1.2] as [number, number],
+  // the same height as the section signs: those stay the most legible text in the city
+  size: [6.5, 0.72] as [number, number],
   rotY: 0,
 }
 

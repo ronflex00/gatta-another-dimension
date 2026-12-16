@@ -164,3 +164,24 @@
 | npm run build | exit 0 | exit 0; index 222.0 kB gz, Game 1,054 kB gz | ✔ |
 | npx playwright test | all pass | 9/9 | ✔ |
 | in-game sole drift per contact | < 2–3 cm | ≤ 2.4 cm on every segment | ✔ |
+
+## Session: 2026-12-16 (Phase 6.A — model 2 bis, lock physics, checkpoint)
+- Model: proportions (7.7 heads), face (nose, lips, lids), hands with Thumb/Index/Fingers bones (3 each),
+  outfit volumes and folds, 64 tapered locks on 14 spring chains, material looks, distance outline, far LOD.
+- Runtime: `lockSpring.ts` (spring chains with colliders and swing cap), `avatarLod.ts`, foot-lock fix
+  (no glide when the other foot is stepping).
+- Basketball clips reworked (weight shift, counter-rotation, overlap); menu poses regenerated.
+- Captures: `docs/screenshots/phase-6/avatar-model/*` (before rendered from a worktree of c13f50d with its own
+  shader), `docs/screenshots/phase-6/avatar-motion/avant-apres.mp4` (same course, aligned on its start),
+  `menu-poses-avant-apres.png`, before/after metrics JSON.
+
+### Test Results (fresh run 2026-12-16, after the last code edit)
+| Test | Expected | Actual | Status |
+|------|----------|--------|--------|
+| npx tsc -b | exit 0 | exit 0 | ✔ |
+| npx vitest run | all pass | 443/443, 52 files | ✔ |
+| npm run build | exit 0 | exit 0; index 222.0 kB gz, Game 1,057.0 kB gz | ✔ |
+| npx playwright test | all pass | 9/9 (4.5 min) | ✔ |
+| GLB size | ≤ 4 MB | 750 KB (near view 26.8 k triangles, far locks 2.8 k) | ✔ |
+| in-game sole drift per contact (2 runs after the fix) | small | ≤ 4.4 cm, most segments ≤ 2 cm (before the phase: up to 42 cm) | ✔ |
+| frame time while recording (RX 7600S, ANGLE Vulkan) | 60 fps | median 16.7 ms, p90 16.7 ms | ✔ |

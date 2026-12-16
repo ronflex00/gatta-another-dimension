@@ -1,5 +1,6 @@
 import { Vector3, type Material } from 'three'
 import type { Vec2 } from '../player/movement'
+import { LOCK_ATTRIBUTES } from './toonify'
 
 export const LOCK_SWAY = {
   /** Lag of the lock tips per m/s of local velocity, metres. */
@@ -32,9 +33,7 @@ export function swayTarget(localVelocity: Vec2): Vec2 {
   return { x: x * k, z: z * k }
 }
 
-const DECL = /* glsl */ `
-attribute float _lockt;
-attribute float _lockphase;
+const DECL = /* glsl */ `${LOCK_ATTRIBUTES}
 uniform float uLockTime;
 uniform vec3 uLockLag;`
 

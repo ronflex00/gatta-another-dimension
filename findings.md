@@ -250,3 +250,45 @@ What is wrong, from the video, the samples and the clip code (`pose_fn` in build
 - In-game sole drift per contact (`tools/record-avatar-motion.mjs`, max over the segment):
   walk 0.2–0.5 cm, run 1.3 cm, walking stops 0.3–1.9 cm, running stops 0.1–2.4 cm, walking turns
   0.5 cm, running turns 1.8 cm, shot 1.7 cm. Before the lock (blend only): stops 6–20 cm.
+
+## Phase 6 — avatar model (2 bis), lock physics, shading, LOD (2026-12-16)
+- **Proportions** (measured by the preview's grid: crown height / (crown − chin)): 7.7 heads for
+  1.76 m, head 0.228 m (before: 7.57 heads, head 0.233 m). Grid renders in
+  `docs/screenshots/phase-6/avatar-model/proportions-grille-avant-apres.png`.
+- **Locks**: 64 tapered tubes (40 before), radius bulges and fine tips, gravity-driven paths,
+  some crossing at the back, never across the face (front locks are pushed to the side), hairline
+  lowered from 7.8 to 6.2 cm above the eye line. Grouped in 14 bundles by root *and* hanging
+  direction: grouping by root only put front and side locks on one chain, and turning that chain
+  lifted the front locks like antennae when running.
+- **Lock spring physics** (`lockSpring.ts`): one chain of 3 bones per bundle (Lock{c}_1..3 + end
+  joint), particles pulled to the rest shape (stiffness 380/220/120 /s², damping 12 /s relative to
+  the head, air drag 0.3 /s), segment lengths kept, swing capped at 5/9/13 cm per joint, pushed out
+  of six spheres (cranium, face, neck, upper back, shoulders) whose radius is shrunk per chain to
+  the rest shape so nothing fights at rest. Gravity acts only beyond the authored shape (head
+  tilts). A first version (stiffness 170/95/55, no cap) let the tips stray 38 cm when running.
+  In game: tips trail ≤ 13 cm on a run, swing forward on a stop and settle within ~1 s.
+- **Shading** (`toonify.ts`, `surfaceLook`): shadows tinted at constant luminance (warm on skin,
+  cool violet on fabrics), warmth on the lit skin, a thin rim light, cel highlights by material
+  (metal 0.65, leather 0.07, rubber 0.04, cotton 0). A highlight on skin read as plastic (a pale
+  disc on the forehead) and was removed; the first leather highlight (0.22) looked like vinyl.
+  Locks get thin rings along their length (texture of locs).
+- **Outline**: width from the avatar's distance to the camera (0.0016 m per metre, clamped
+  1.8–7.5 mm), half as wide on the locks: fine in close-ups, unchanged at the game camera.
+- **LOD** (`avatarLod.ts`): a light lock mesh (`toon_locks_far`, 2.8 k triangles instead of 6.7 k,
+  same bones) and no folds / laces / seams beyond 9.5 m (back under 8 m). The orbit camera zooms
+  out to ~12 m, so a 16 m threshold never fired. The GLB has one skinned mesh with a primitive per
+  material, so the LOD keys on materials, and the far material is one colour step off so the
+  optimizer does not merge it. The LOD must only touch the primitives it manages: setting
+  `visible` on everything re-showed the sunglasses lenses.
+- **Foot lock fix**: past max slip, a foot whose partner was mid-step was released *without* a step
+  and glided ~21 cm back (reproduced twice on the 3/4 walking stop). It now holds until the other
+  foot lands (hard limit 45 cm) and always leaves with a lifted step.
+- **Basketball clips**: `contrapposto()` adds weight on one leg (pelvis roll with the legs
+  counter-rolled), pelvis yaw with a stronger shoulder twist, the chest lagging the legs on the
+  shot, a head follow-through after the release, the dribble shoulder dipping with the push. The
+  release time (0.4 s) and the dribble timings are unchanged; the ball sockets are recomputed from
+  the poses.
+- **Menu poses**: regenerated from the new clips; Expériences uses the mocap run (no right-angle
+  arms), Loisirs the full fist-up frame (the 0.31 s frame was mid-raise, a right angle), Contact a
+  step toward the viewer, Parcours the widest walking stride.
+

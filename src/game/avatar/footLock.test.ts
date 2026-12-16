@@ -81,4 +81,34 @@ describe('foot lock', () => {
     }
     expect(worst).toBeLessThanOrEqual(FOOT_LOCK.maxSlip + 1e-6)
   })
+
+  it('a foot dragged past the release distance while the other foot steps holds, then steps: it never glides', () => {
+    const s = createFootLock()
+    updateFootLock(s, frame(0))
+    // the body carries on (a stop) while the other foot is in the air: hold on, even past maxSlip
+    let out = updateFootLock(s, frame(0))
+    for (let i = 1; i <= 15; i++) out = updateFootLock(s, frame(i * 0.022, { otherStepping: true }))
+    expect(out.weight).toBe(1)
+    expect(Math.abs(out.z)).toBeLessThan(0.005)
+    // the other foot has landed: this one lets go with a lifted step, never a slide on the ground
+    let lifted = 0
+    let frames = 0
+    do {
+      out = updateFootLock(s, frame(0.33))
+      if (out.weight > 0) expect(out.stepping).toBe(true) // released in the air, not dragged on the ground
+      lifted = Math.max(lifted, out.y - 0.1)
+    } while (out.weight > 0 && ++frames < 60)
+    expect(out.weight).toBe(0)
+    expect(lifted).toBeGreaterThan(0.02)
+  })
+
+  it('steps anyway past the hard limit, so the leg never overstretches', () => {
+    const s = createFootLock()
+    let worst = 0
+    for (let i = 0; i < 60; i++) {
+      const out = updateFootLock(s, frame(i * 0.02, { otherStepping: true }))
+      worst = Math.max(worst, Math.abs(out.z - i * 0.02))
+    }
+    expect(worst).toBeLessThanOrEqual(FOOT_LOCK.hardSlip + 1e-6)
+  })
 })

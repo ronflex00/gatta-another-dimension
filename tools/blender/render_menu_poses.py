@@ -32,19 +32,19 @@ INK = (0.0056, 0.0056, 0.008, 1)
 BALL = (0.93, 0.42, 0.13, 1)
 FPS = 30
 # the clear glasses are worn (as in game): the sunglasses lens set is not drawn
-HIDDEN = {'toon_face_lens_sun', 'toon_face_lens_glint'}
+HIDDEN = {'toon_face_lens_sun', 'toon_face_lens_glint', 'toon_locks_far'}
 CLEAR_LENS = 'toon_face_lens_clear'
 
 # menu entry → (clip, time in s, yaw of the body in degrees, ball?)
 POSES = {
     'about': ('Idle', 0.6, 18, None),
-    'journey': ('Walk', 0.28, 35, None),
+    'journey': ('Walk', 0.02, 35, None),  # heel strike: the widest stride reads best in silhouette
     'education': ('BasketballIdle', 0.5, -24, None),
     'projects': ('Shoot', 0.42, 14, 'release'),
     'experience': ('Run', 0.18, 40, None),
     'skills': ('Dribble', 0.12, 25, 'dribble'),
-    'hobbies': ('Celebrate', 0.31, 12, None),
-    'contact': ('Celebrate', 0.62, 20, None),
+    'hobbies': ('Celebrate', 0.72, 12, None),  # fist up, arm extended (not the mid-raise right angle)
+    'contact': ('Walk', 0.62, -28, None),  # a step toward the viewer
 }
 
 clips = json.load(open(args.clips))

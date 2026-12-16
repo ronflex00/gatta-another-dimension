@@ -7,6 +7,7 @@ import { GLTFLoader, type GLTF } from 'three/addons/loaders/GLTFLoader.js'
 import { MeshoptDecoder } from 'three/addons/libs/meshopt_decoder.module.js'
 import { beforeAll, describe, expect, it } from 'vitest'
 import { AVATAR, GAIT } from './characterConfig'
+import { LOCKS_FAR } from './avatarLod'
 import { AVATAR_CLIPS, HAND_BONE, measureBallSocket } from './ballSocket'
 
 /** Contract between the Blender generator and the runtime, checked on the shipped file. */
@@ -95,18 +96,19 @@ describe('avatar GLB', () => {
     for (const bone of AVATAR.eyeBones) expect(gltf.scene.getObjectByName(bone)).toBeTruthy()
   })
 
-  it('stays within 20k triangles, locks within 6k', () => {
+  it('stays within 30k triangles in the near view, locks within 9k', () => {
     let total = 0
     let locks = 0
-    for (const m of meshes(gltf.scene)) {
+    // only one of Locks / Locks_Far is drawn at a time: the near view leaves the far LOD out
+    for (const m of meshes(gltf.scene).filter((m) => (m.material as { name: string }).name !== LOCKS_FAR)) {
       const g = m.geometry
       const tris = (g.index ? g.index.count : g.attributes.position!.count) / 3
       total += tris
       if ((m.material as { name: string }).name === AVATAR.lockMaterial) locks += tris
     }
-    expect(total).toBeLessThanOrEqual(20000)
+    expect(total).toBeLessThanOrEqual(30000)
     expect(locks).toBeGreaterThan(0)
-    expect(locks).toBeLessThanOrEqual(6000)
+    expect(locks).toBeLessThanOrEqual(9000)
   })
 
   it('carries the glasses frame and both lens sets on their own primitives (switchable by material)', () => {
@@ -185,6 +187,28 @@ describe('avatar GLB', () => {
       const { p, head } = ballAt(clip, t)
       // head bone sits at the jaw; the skull is ~0.13 m around a point 0.1 m above it
       expect(p.distanceTo(head.add(new Vector3(0, 0.1, 0))), `${clip}@${t}`).toBeGreaterThan(0.12 + 0.13)
+    }
+  })
+
+  it('ships a light far LOD of the locks on the same bones', () => {
+    const tris = (m: Mesh) => (m.geometry.index ? m.geometry.index.count : m.geometry.attributes.position!.count) / 3
+    const byMaterial = (name: string) => meshes(gltf.scene).find((m) => (m.material as { name: string }).name === name) as SkinnedMesh | undefined
+    const near = byMaterial(AVATAR.lockMaterial)
+    const far = byMaterial(LOCKS_FAR)
+    expect(near && far).toBeTruthy()
+    expect(tris(far!)).toBeLessThanOrEqual(tris(near!) / 2)
+    const lockBones = (m: SkinnedMesh) => m.skeleton.bones.filter((b) => /^Lock\d+_\d$/.test(b.name)).length
+    expect(lockBones(far!)).toBeGreaterThan(0)
+    expect(lockBones(far!)).toBe(lockBones(near!))
+  })
+
+  it('hangs the locks on bone chains for the spring physics', () => {
+    const chains = []
+    for (let c = 0; gltf.scene.getObjectByName(`Lock${c}_1`); c++) chains.push(c)
+    expect(chains.length).toBeGreaterThanOrEqual(10)
+    for (const c of chains) {
+      expect(gltf.scene.getObjectByName(`Lock${c}_1`)!.parent!.name).toBe('Head')
+      expect(gltf.scene.getObjectByName(`Lock${c}_4`)).toBeTruthy()
     }
   })
 })

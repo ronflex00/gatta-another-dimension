@@ -12,6 +12,7 @@ const tmp = join(out, `.video-${label}`)
 const browser = await chromium.launch({ args: ['--enable-gpu', '--ignore-gpu-blocklist', '--use-angle=vulkan', '--enable-features=Vulkan'] })
 const ctx = await browser.newContext({ viewport: { width: 1280, height: 720 }, recordVideo: { dir: tmp, size: { width: 1280, height: 720 } } })
 const page = await ctx.newPage()
+const videoT0 = Date.now() // the video starts with the page: courseStart (s) lines two recordings up
 const errors = []
 page.on('pageerror', (e) => errors.push(e.message))
 page.on('console', (m) => m.type() === 'error' && errors.push(m.text()))
@@ -73,6 +74,7 @@ const SIDE = Math.PI / 2
 // 3/4 front: camera ahead and to the side; S + D moves toward -Z.
 const THREE_Q = (3 * Math.PI) / 4
 
+const courseStart = (Date.now() - videoT0) / 1000
 await teleport(0, -17, SIDE, 0.12, 4)
 await wait(2600, 'idle-side')
 await still('idle-side')
@@ -204,5 +206,5 @@ for (const [seg, list] of Object.entries(bySeg)) {
   }
 }
 if (process.env.RAW) writeFileSync(process.env.RAW, JSON.stringify(samples))
-writeFileSync(join(out, `${label}-metrics.json`), JSON.stringify({ report, errors }, null, 2))
-console.log(JSON.stringify({ report, errors }, null, 2))
+writeFileSync(join(out, `${label}-metrics.json`), JSON.stringify({ courseStart, report, errors }, null, 2))
+console.log(JSON.stringify({ courseStart, report, errors }, null, 2))

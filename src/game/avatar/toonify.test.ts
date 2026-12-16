@@ -1,6 +1,6 @@
-import { BoxGeometry, Color, Group, Mesh, MeshStandardMaterial, MeshToonMaterial } from 'three'
+import { BoxGeometry, Color, Group, Mesh, MeshBasicMaterial, MeshStandardMaterial, MeshToonMaterial } from 'three'
 import { describe, expect, it } from 'vitest'
-import { OUTLINE_NAME, toonify } from './toonify'
+import { OUTLINE, OUTLINE_NAME, outlineWidth, surfaceLook, toonify } from './toonify'
 
 const meshWith = (name: string, color = '#ff0000') => {
   const m = new MeshStandardMaterial({ color: new Color(color) })
@@ -81,5 +81,56 @@ describe('toonify', () => {
     root.add(lens)
     toonify(root)
     expect((lens.material as unknown as MeshToonMaterial).transparent).toBe(false)
+  })
+
+  it('gives each fabric its own shading: warm skin shadows, metal shines most, cotton stays matte', () => {
+    const skin = surfaceLook('toon_skin')
+    expect(skin.shadow[0]).toBeGreaterThan(skin.shadow[2]) // warm, not grey
+    expect(skin.rim).toBeGreaterThan(0)
+    expect(skin.spec).toBe(0) // a highlight on skin reads as plastic
+    const metal = surfaceLook('toon_metal')
+    const leather = surfaceLook('toon_top_ink')
+    const cotton = surfaceLook('toon_cream')
+    const rubber = surfaceLook('toon_shoe_sole')
+    expect(metal.spec).toBeGreaterThan(leather.spec)
+    expect(leather.spec).toBeGreaterThan(rubber.spec)
+    expect(rubber.spec).toBeGreaterThan(cotton.spec)
+    expect(cotton.spec).toBe(0)
+    expect(surfaceLook('toon_face_glasses_gold').spec).toBe(metal.spec)
+    expect(surfaceLook('toon_locks').grooves).toBe(true)
+  })
+
+  it('patches the toon shader with the look (one program per look)', () => {
+    const root = new Group()
+    const a = meshWith('toon_skin')
+    const b = meshWith('toon_metal')
+    root.add(a, b)
+    toonify(root)
+    const ma = a.material as unknown as MeshToonMaterial
+    const mb = b.material as unknown as MeshToonMaterial
+    expect(ma.customProgramCacheKey()).not.toBe(mb.customProgramCacheKey())
+    const shader = { vertexShader: '#include <common>\n#include <begin_vertex>', fragmentShader: '#include <common>\n#include <opaque_fragment>', uniforms: {} }
+    ma.onBeforeCompile(shader as never, undefined as never)
+    expect(shader.fragmentShader).toContain('uShadowTint')
+    expect(shader.fragmentShader).toContain('#include <opaque_fragment>')
+  })
+
+  it('draws a thinner outline up close and keeps it readable far away', () => {
+    expect(outlineWidth(1.4)).toBeLessThan(outlineWidth(4.2))
+    expect(outlineWidth(0.3)).toBe(OUTLINE.min)
+    expect(outlineWidth(50)).toBe(OUTLINE.max)
+    expect(outlineWidth(1.4)).toBeLessThan(0.004) // face close-up: fine line
+  })
+
+  it('gives the locks a finer outline than the body', () => {
+    const root = new Group()
+    const locks = meshWith('toon_locks')
+    const body = meshWith('toon_top_ink')
+    root.add(locks, body)
+    toonify(root)
+    const shell = (m: Mesh) => m.children.find((c) => c.name === OUTLINE_NAME) as Mesh
+    const lw = (shell(locks).material as MeshBasicMaterial).userData.outlineScale as number
+    const bw = (shell(body).material as MeshBasicMaterial).userData.outlineScale as number
+    expect(lw).toBeLessThan(bw)
   })
 })

@@ -12,6 +12,8 @@ export const FOOT_LOCK = {
   releaseHeight: 0.02,
   /** a planted foot that the body has dragged this far lets go and steps (m) */
   maxSlip: 0.25,
+  /** ...unless the other foot is in the air: it then holds on up to this far before stepping anyway */
+  hardSlip: 0.45,
   /** standing still, a foot this far from its idle place steps there after `settleDelay` s */
   settle: 0.06,
   settleDelay: 0.3,
@@ -95,10 +97,13 @@ export function updateFootLock(s: FootLockState, f: FootFrame): FootTarget {
     const p = probes[s.probe]
     s.slip = { x: p.x - s.anchor.x, z: p.z - s.anchor.z }
     const len = Math.hypot(s.slip.x, s.slip.z)
-    if (len > FOOT_LOCK.maxSlip) {
-      const k = FOOT_LOCK.maxSlip / len
+    // dragged too far: step (a lifted step, never a slide back on the ground). While the other foot
+    // is in the air this one keeps the body up and holds on, up to the hard limit.
+    const limit = f.otherStepping ? FOOT_LOCK.hardSlip : FOOT_LOCK.maxSlip
+    if (len > limit) {
+      const k = limit / len
       s.slip = { x: s.slip.x * k, z: s.slip.z * k }
-      letGo(s, !f.otherStepping)
+      letGo(s, true)
     } else if (f.bodySpeed < 0.05 && len > FOOT_LOCK.settle && !f.otherStepping) {
       s.settleTime += dt
       if (s.settleTime > FOOT_LOCK.settleDelay) letGo(s, true)

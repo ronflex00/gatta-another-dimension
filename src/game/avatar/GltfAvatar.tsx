@@ -15,6 +15,8 @@ import { AVATAR, GAIT, type Locomotion } from './characterConfig'
 import { HAND_BONE, measureBallSocket } from './ballSocket'
 import { applyGlasses } from './glasses'
 import { LOCK_SWAY, createLockUniforms, patchLockSway, swayTarget } from './lockSway'
+import { lodManaged, lodVisible, selectLod, type LodLevel } from './avatarLod'
+import { createChain, resetChain, stepChain, type Chain, type Sphere } from './lockSpring'
 import { createFootLock, updateFootLock } from './footLock'
 import { solveLeg } from './legIk'
 import { startLocomotion } from './locoActions'
@@ -45,21 +47,33 @@ function setupRig(scene: Object3D, animations: AnimationClip[]) {
   applyGlasses(scene, AVATAR.glasses)
   let uniforms = createLockUniforms()
   let bindScale = 1
+  // Locks on bone chains get spring physics; an older GLB without them keeps the shader sway.
+  const locks = lockRig(scene)
   scene.traverse((o) => {
     if (!(o instanceof Mesh)) return
     // Skinned parts move well beyond their bind-pose bounds while walking.
     o.frustumCulled = false
-    if (!(o instanceof SkinnedMesh) || Array.isArray(o.material) || o.material.name !== AVATAR.lockMaterial) return
+    if (locks || !(o instanceof SkinnedMesh) || Array.isArray(o.material) || o.material.name !== AVATAR.lockMaterial) return
     uniforms = patchLockSway(o.material, uniforms)
     const shell = o.children.find((c): c is Mesh => c instanceof Mesh && c.name === OUTLINE_NAME)
     if (shell && !Array.isArray(shell.material) && !shell.material.userData.lockSway) {
-      const m = createOutlineMaterial()
+      const m = createOutlineMaterial(0.5)
       patchLockSway(m, uniforms)
       shell.material = m
     }
     // Quantized meshes carry a scale in their bind matrix: the shader offset lives in that space.
     bindScale = new Vector3().setFromMatrixScale(o.bindMatrix).x || 1
   })
+
+  // meshes switched by the level of detail (the far one starts hidden)
+  const lodMeshes: Mesh[] = []
+  scene.traverse((o) => {
+    if (o instanceof Mesh && o.name !== OUTLINE_NAME && !Array.isArray(o.material) && lodManaged(o.material.name)) lodMeshes.push(o)
+  })
+  const applyLod = (level: LodLevel) => {
+    for (const m of lodMeshes) m.visible = lodVisible(Array.isArray(m.material) ? '' : m.material.name, level)
+  }
+  applyLod('near')
 
   const mixer = new AnimationMixer(scene)
   const action = (state: Locomotion): AnimationAction => {
@@ -91,7 +105,97 @@ function setupRig(scene: Object3D, animations: AnimationClip[]) {
   const eyes = AVATAR.eyeBones.map((n) => scene.getObjectByName(n)).filter((b): b is Object3D => !!b)
   const neck = scene.getObjectByName('Neck') ?? null
   const head = scene.getObjectByName('Head') ?? null
-  return { mixer, loco, basket, socket, hand, eyes, neck, head, uniforms, bindScale, legs }
+  return { mixer, loco, basket, socket, hand, eyes, neck, head, uniforms, bindScale, legs, locks, applyLod }
+}
+
+/**
+ * Collision spheres for the locks, in the avatar's rest space (floor origin, +Z forward), each riding a
+ * bone: cranium, face, neck, upper back and shoulders.
+ */
+const LOCK_COLLIDERS: readonly { bone: string; c: readonly [number, number, number]; r: number }[] = [
+  { bone: 'Head', c: [0, 1.648, -0.005], r: 0.112 },
+  { bone: 'Head', c: [0, 1.585, 0.04], r: 0.09 },
+  { bone: 'Neck', c: [0, 1.47, -0.005], r: 0.07 },
+  { bone: 'Chest', c: [0, 1.29, -0.015], r: 0.16 },
+  { bone: 'Shoulder_L', c: [0.17, 1.4, 0], r: 0.08 },
+  { bone: 'Shoulder_R', c: [-0.17, 1.4, 0], r: 0.08 },
+]
+
+interface LockChainRig {
+  bones: Object3D[]
+  restQ: Quaternion[]
+  /** Joint rest positions in the head's space (root, two middle joints, tip). */
+  restLocal: Vector3[]
+  /** Collider radius for this chain: shrunk where the rest shape already sits closer. */
+  radii: number[]
+  chain: Chain
+  rest: Vector3[]
+}
+
+/** Lock bone chains Lock{c}_1..4 under the head, measured in the rest pose of the loaded scene. */
+function lockRig(scene: Object3D) {
+  const head = scene.getObjectByName('Head')
+  if (!head || !scene.getObjectByName('Lock0_1')) return null
+  scene.updateMatrixWorld(true)
+  const origin = scene.getWorldPosition(new Vector3())
+  const colliders = LOCK_COLLIDERS.flatMap(({ bone, c, r }) => {
+    const b = scene.getObjectByName(bone)
+    if (!b) return []
+    const world = new Vector3(...c).add(origin)
+    return [{ bone: b, local: b.worldToLocal(world.clone()), world, r }]
+  })
+  const chains: LockChainRig[] = []
+  for (let c = 0; scene.getObjectByName(`Lock${c}_1`); c++) {
+    const bones = [1, 2, 3, 4].map((k) => scene.getObjectByName(`Lock${c}_${k}`)).filter((b): b is Object3D => !!b)
+    if (bones.length !== 4) continue
+    const world = bones.map((b) => b.getWorldPosition(new Vector3()))
+    const radii = colliders.map(({ world: cw, r }) =>
+      Math.min(r, ...world.slice(1).map((p) => p.distanceTo(cw) - 0.004)))
+    chains.push({
+      bones, restQ: bones.map((b) => b.quaternion.clone()),
+      restLocal: world.map((p) => head.worldToLocal(p.clone())),
+      radii, chain: createChain(world), rest: world.map((p) => p.clone()),
+    })
+  }
+  const headQ = head.getWorldQuaternion(new Quaternion())
+  const upLocal = new Vector3(0, 1, 0).applyQuaternion(headQ.invert())
+  return { head, colliders, chains, upLocal, spheres: colliders.map(() => ({ c: new Vector3(), r: 0 }) as Sphere) }
+}
+
+const lockUp = new Vector3()
+const lockCur = new Vector3()
+const lockDir = new Vector3()
+const lockDelta = new Quaternion()
+const lockParentQ = new Quaternion()
+const lockScale = new Vector3()
+
+/** Steps every lock chain and turns its bones toward the simulated joints. */
+function updateLocks(rig: NonNullable<ReturnType<typeof lockRig>>, avatar: Object3D, dt: number) {
+  const scale = avatar.getWorldScale(lockScale).x
+  rig.head.getWorldQuaternion(lockParentQ)
+  lockUp.copy(rig.upLocal).applyQuaternion(lockParentQ)
+  rig.colliders.forEach((col, i) => rig.spheres[i]!.c.copy(col.local).applyMatrix4(col.bone.matrixWorld))
+  for (const lk of rig.chains) {
+    lk.restLocal.forEach((p, i) => lk.rest[i]!.copy(p).applyMatrix4(rig.head.matrixWorld))
+    lk.radii.forEach((r, i) => (rig.spheres[i]!.r = r * scale))
+    stepChain(lk.chain, lk.rest, lockUp, rig.spheres, dt)
+    for (let k = 0; k < 3; k++) {
+      const bone = lk.bones[k]!
+      bone.quaternion.copy(lk.restQ[k]!)
+      bone.updateWorldMatrix(false, false)
+      // where the next joint is now, and where the simulation wants it
+      lockCur.copy(lk.bones[k + 1]!.position).applyMatrix4(bone.matrixWorld)
+      lockDir.setFromMatrixPosition(bone.matrixWorld)
+      lockCur.sub(lockDir)
+      lockDir.subVectors(lk.chain.pos[k + 1]!, lockDir)
+      if (lockCur.lengthSq() < 1e-12 || lockDir.lengthSq() < 1e-12) continue
+      lockDelta.setFromUnitVectors(lockCur.normalize(), lockDir.normalize())
+      bone.parent!.getWorldQuaternion(lockParentQ)
+      // world delta -> the bone's local frame: q_local' = P^-1 · D · P · q_local
+      bone.quaternion.premultiply(lockParentQ.clone().invert().multiply(lockDelta).multiply(lockParentQ))
+      bone.updateWorldMatrix(false, false)
+    }
+  }
 }
 
 /** Sole probes of each foot (heel, ball of the foot) in the foot bone's space, from the bind pose. */
@@ -154,7 +258,7 @@ export function GltfAvatar({ gltf }: { gltf: GLTF }) {
     basketW: 0, basketClip: null as BasketClip | null, basketSerial: -1,
     idleTime: 0, prevSpeed: 0, prevYaw: null as number | null, accF: 0, yawRate: 0,
     pitch: 0, roll: 0, lookYaw: 0, lookPitch: 0,
-    hasRoot: false, rootX: 0, rootZ: 0,
+    hasRoot: false, rootX: 0, rootZ: 0, lod: 'near' as LodLevel,
   })
 
   useEffect(() => {
@@ -166,6 +270,7 @@ export function GltfAvatar({ gltf }: { gltf: GLTF }) {
     startLocomotion(rig.loco)
     s.hasRoot = false
     for (const leg of rig.legs ?? []) Object.assign(leg.lock, createFootLock())
+    for (const lk of rig.locks?.chains ?? []) resetChain(lk.chain, lk.rest)
     if (root.current) root.current.userData.locomotion = 'Idle'
     avatarLink.hand = rig.hand
     avatarLink.socket = rig.socket
@@ -227,6 +332,9 @@ export function GltfAvatar({ gltf }: { gltf: GLTF }) {
     for (const eye of eyes) eye.scale.y = open
 
     if (!g) return
+    g.getWorldPosition(rootPos)
+    const lod = selectLod(camera.position.distanceTo(rootPos), s.lod)
+    if (lod !== s.lod) rig.applyLod((s.lod = lod))
     const free = 1 - s.basketW // procedural layers give way to the authored basketball clips
 
     // ---- whole-body lean: forward when accelerating, into the turn when cornering
@@ -299,7 +407,12 @@ export function GltfAvatar({ gltf }: { gltf: GLTF }) {
       }
     }
 
-    // Lock sway: tips trail the motion in avatar space, eased toward their target.
+    // ---- locks: spring chains on bones (after the head's final pose)
+    if (rig.locks) {
+      updateLocks(rig.locks, g, dt)
+      return
+    }
+    // Older GLB: lock sway in the shader, tips trail the motion in avatar space.
     g.getWorldQuaternion(worldQ).invert()
     localVel.set(playerState.velocity.x, 0, playerState.velocity.z).applyQuaternion(worldQ)
     const sway = swayTarget({ x: localVel.x, z: localVel.z })

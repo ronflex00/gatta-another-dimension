@@ -4,11 +4,15 @@
  * Rigged file: &src=/models/gatta-avatar.glb&clip=Walk&t=0.25 (t = fraction of the clip)
  * Glasses: &glasses=clear|sun|none (default clear, like the game)
  * Ball: &ball=1 shows the ball on the right-hand socket (Dribble / AimShot / Shoot before the release)
+ * Proportions: &grid=1 draws a grid behind the model, one thick line per head height from the floor
+ * Level of detail: &lod=far shows the light version (default near, like the game up close)
  */
 import {
-  AnimationClip, AnimationMixer, CircleGeometry, Color, DirectionalLight, HemisphereLight, Mesh, MeshToonMaterial,
-  PerspectiveCamera, Scene, SphereGeometry, Vector3, WebGLRenderer,
+  AnimationClip, AnimationMixer, Box3, BufferGeometry, CircleGeometry, Color, DirectionalLight, Float32BufferAttribute,
+  Group, HemisphereLight, LineBasicMaterial, LineSegments, Mesh, MeshToonMaterial, PerspectiveCamera, Scene,
+  SphereGeometry, Vector3, WebGLRenderer,
 } from 'three'
+import { lodManaged, lodVisible } from '../game/avatar/avatarLod'
 import { GLTFLoader } from 'three/addons/loaders/GLTFLoader.js'
 import { MeshoptDecoder } from 'three/addons/libs/meshopt_decoder.module.js'
 import { AVATAR_CLIPS, HAND_BONE, dribbleBallY, measureBallSocket } from '../game/avatar/ballSocket'
@@ -25,7 +29,29 @@ const clipT = Number(params.get('t') ?? '0')
 const blink = params.get('blink')
 const glasses = (params.get('glasses') ?? 'clear') as GlassesStyle
 const showBall = params.get('ball') === '1'
+/** hair=0 hides the locks (and the scalp) to judge the face and head shape */
+const showHair = params.get('hair') !== '0'
+const showGrid = params.get('grid') === '1'
+const lod = params.get('lod') === 'far' ? 'far' : 'near'
 
+/** Proportion grid: a thick line per head height (from the floor), thin halves, and the centre line. */
+function proportionGrid(head: number, top: number) {
+  const pos: number[] = []
+  const thick: number[] = []
+  for (let k = 0; k * head / 2 <= top + head; k++) {
+    const y = (k * head) / 2
+    ;(k % 2 === 0 ? thick : pos).push(-0.7, y, 0, 0.7, y, 0)
+  }
+  pos.push(0, 0, 0, 0, top + head / 2, 0)
+  const lines = (v: number[], color: string, opacity: number) => {
+    const g = new BufferGeometry()
+    g.setAttribute('position', new Float32BufferAttribute(v, 3))
+    return new LineSegments(g, new LineBasicMaterial({ color, transparent: true, opacity }))
+  }
+  const grid = new Group()
+  grid.add(lines(pos, '#c9b8d8', 0.25), lines(thick, '#ffd27a', 0.7))
+  return grid
+}
 const VIEWS: Record<string, { yaw: number; target: number; dist: number }> = {
   front: { yaw: 0, target: 0.95, dist: 6.4 },
   threequarter: { yaw: Math.PI / 4, target: 0.95, dist: 6.4 },
@@ -37,6 +63,9 @@ const VIEWS: Record<string, { yaw: number; target: number; dist: number }> = {
   facefront: { yaw: 0, target: 1.6, dist: 1.5 },
   faceside: { yaw: Math.PI / 2, target: 1.6, dist: 1.5 },
   neckback: { yaw: Math.PI, target: 1.4, dist: 1.3 },
+  face34: { yaw: -Math.PI / 4, target: 1.6, dist: 1.4 },
+  faceprofile: { yaw: -Math.PI / 2, target: 1.6, dist: 1.4 },
+  hands: { yaw: 0.35, target: 0.95, dist: 1.6 },
 }
 
 const renderer = new WebGLRenderer({ antialias: true })
@@ -70,6 +99,12 @@ function cameraFor(name: string, aspect: number) {
 new GLTFLoader().setMeshoptDecoder(MeshoptDecoder).load(src, (gltf) => {
   toonify(gltf.scene)
   applyGlasses(gltf.scene, glasses)
+  gltf.scene.traverse((o) => {
+    const m = (o as { material?: { name?: string } }).material
+    if (!m?.name || o.name === '__outline') return
+    if (lodManaged(m.name)) o.visible = lodVisible(m.name, lod)
+    if (!showHair && (m.name.startsWith('toon_locks') || m.name === 'toon_scalp')) o.visible = false
+  })
   const clips = gltf.animations.map((c) => c.name)
   const socket = showBall ? measureBallSocket(gltf.scene, gltf.animations) : null
   if (clipName) {
@@ -94,12 +129,32 @@ new GLTFLoader().setMeshoptDecoder(MeshoptDecoder).load(src, (gltf) => {
     if ((o as Mesh).isMesh) (o as Mesh).castShadow = true
   })
   scene.add(gltf.scene)
+  let grid: Group | null = null
+  if (showGrid) {
+    // head height = crown (top of the skin) - chin (the Head bone sits at the jaw line)
+    gltf.scene.updateMatrixWorld(true)
+    const skin: Mesh[] = []
+    gltf.scene.traverse((o) => { if ((o as Mesh).isMesh && ((o as Mesh).material as { name: string }).name === 'toon_skin') skin.push(o as Mesh) })
+    const box = new Box3()
+    for (const m of skin) box.union(new Box3().setFromObject(m, true))
+    const chin = gltf.scene.getObjectByName('Head')!.getWorldPosition(new Vector3()).y
+    const head = box.max.y - chin
+    grid = proportionGrid(head, box.max.y)
+    scene.add(grid)
+    Object.assign(window, { __heads: box.max.y / head, __head: head, __height: box.max.y })
+  }
   const w = innerWidth
   const h = innerHeight
   const views = view === 'sheet' ? ['front', 'threequarter', 'side', 'back'] : [view]
   const cw = w / views.length
   views.forEach((name, i) => {
     const cam = cameraFor(name, cw / h)
+    if (grid) {
+      // stand the grid behind the model, facing this camera
+      const yaw = (VIEWS[name] ?? VIEWS.front!).yaw
+      grid.rotation.y = yaw
+      grid.position.set(-Math.sin(yaw) * 0.45, 0, -Math.cos(yaw) * 0.45)
+    }
     renderer.setViewport(i * cw, 0, cw, h)
     renderer.setScissor(i * cw, 0, cw, h)
     renderer.render(scene, cam)

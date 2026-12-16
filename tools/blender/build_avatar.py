@@ -30,6 +30,8 @@ def parse_args():
     p.add_argument("--save-blend", action="store_true")
     p.add_argument("--rig", action="store_true", help="skin + animate (locomotion + basketball clips) the variant")
     p.add_argument("--clips-json", default=None, help="with --rig: write clip timings + ball sockets (glTF axes) here")
+    p.add_argument("--mocap", default=os.environ.get("GATTA_MOCAP", os.path.expanduser("~/.cache/gatta-mocap/cmu")),
+                   help="folder holding the CMU ASF/AMC files listed in tools/blender/mocap_clips.json")
     return p.parse_args(argv)
 
 
@@ -1035,7 +1037,7 @@ def rig_character():
 
 # ---------------------------------------------------------------------------- animation
 
-FPS = 30
+FPS = 60  # scene rate: the glTF export samples every clip at this rate
 # name -> (duration s, loops). One-shot clips are authored over u = time / duration in [0, 1].
 CLIPS = {
     "Idle": (3.0, True), "Walk": (0.76, True), "Run": (0.64, True),
@@ -1268,6 +1270,8 @@ def basket_sockets(out_path):
         "dribble": {"letGo": DRIBBLE_LET_GO, "floor": DRIBBLE_FLOOR, "ballAtTop": gl(top)},
         "aimBall": gl(aim),
         "releaseBall": gl(release),
+        "locomotion": LOCOMOTION,
+        "mocap": {clip: info["source"] for clip, (_, info) in MOCAP.items()},
     }
     with open(out_path, "w") as fh:
         json.dump(data, fh, indent=2)
@@ -1333,6 +1337,52 @@ def pose_fn(clip):
     return f
 
 
+HERE = os.path.dirname(os.path.abspath(__file__))
+MOCAP = {}  # clip -> (poses, info) once retargeted
+LOCOMOTION = {}  # clip -> natural ground speed (m/s) of the in-place loop
+
+
+def load_mocap(mocap_dir):
+    """Retargets the clips listed in mocap_clips.json (CMU ASF/AMC) onto our rig."""
+    if HERE not in sys.path:
+        sys.path.insert(0, HERE)
+    import mocap
+    import retarget
+    with open(os.path.join(HERE, "mocap_clips.json")) as fh:
+        specs = json.load(fh)["clips"]
+    missing = [s for s in specs.values() if not os.path.exists(os.path.join(mocap_dir, s["trial"] + ".amc"))]
+    if missing:
+        print("MOCAP_MISSING " + json.dumps([s["trial"] for s in missing]) + " -> procedural clips kept")
+        return
+    rig = retarget.Rig({n: (tuple(h), tuple(t), p) for n, (h, t, p) in bone_table().items()})
+    for clip, spec in specs.items():
+        sk = mocap.parse_asf(os.path.join(mocap_dir, spec["subject"] + ".asf"))
+        raw = mocap.parse_amc(os.path.join(mocap_dir, spec["trial"] + ".amc"))
+        frames = [mocap.to_blender(mocap.fk(sk, f)) for f in raw]
+        spread = math.radians(spec.get("armSpread", 0.0))
+        feet = spec.get("footSpread", 0.0)
+        if spec["mode"] == "cycle":
+            poses, info = retarget.build_cycle(sk, frames, rig, spec.get("fps", FPS), spec.get("cycle"), spread, feet)
+        else:
+            a, b = spec["range"]
+            poses, info = retarget.build_still(sk, frames, rig, a, b, spec.get("fps", FPS), spread, feet)
+        info["source"] = spec["trial"]
+        info["fps"] = spec.get("fps", FPS)
+        MOCAP[clip] = (poses, info)
+        CLIPS[clip] = (info["duration"], CLIPS[clip][1] if clip in CLIPS else spec.get("loop", True))
+        if spec["mode"] == "cycle":
+            LOCOMOTION[clip] = {"speed": round(info["speed"], 3), "passing": info["passing"]}
+        print("MOCAP_CLIP " + clip + " " + json.dumps({k: (round(v, 3) if isinstance(v, float) else v) for k, v in info.items()}))
+
+
+def mocap_pose(clip, i):
+    poses, _ = MOCAP[clip]
+    p = poses[i]
+    rot = {b: Matrix([list(r) for r in m]).to_quaternion() for b, m in p["rot"].items()}
+    rot["Hips_loc"] = Vector(tuple(p["Hips_loc"]))
+    return rot
+
+
 def make_actions(arm):
     from mathutils import Euler
     scene = bpy.context.scene
@@ -1350,11 +1400,12 @@ def make_actions(arm):
         arm.animation_data.action = act
         f = pose_fn(clip)
         frames = round(dur * FPS)
-        step = 1 if clip in BASKET_CLIPS else 2
+        # procedural clips: a key every 1/30 s (basketball) or 1/15 s (old gaits); mocap: one key per sample
+        step = FPS // MOCAP[clip][1]["fps"] if clip in MOCAP else (2 if clip in BASKET_CLIPS else 4)
         prev = {}
         for fr in list(range(0, frames, step)) + [frames]:
             ph = (fr / frames) * math.tau
-            pose = f(ph)
+            pose = mocap_pose(clip, fr // step) if clip in MOCAP else f(ph)
             for b in pb:
                 # YXZ eulers: lower the arm from the A-pose first (Y), then swing it in the sagittal plane (X).
                 # IK-posed bones come as quaternions already (armature axes).
@@ -1395,7 +1446,7 @@ def tri_counts():
     return counts
 
 
-def build_variant(key, out_dir, save_blend=False, rig=False, clips_json=None):
+def build_variant(key, out_dir, save_blend=False, rig=False, clips_json=None, mocap_dir=None):
     reset_scene()
     head_bvh = build_head()
     build_face(head_bvh)
@@ -1407,6 +1458,8 @@ def build_variant(key, out_dir, save_blend=False, rig=False, clips_json=None):
     counts = tri_counts()
     if rig:
         arm, body = rig_character()
+        if mocap_dir:
+            load_mocap(mocap_dir)
         make_actions(arm)
         if clips_json:
             basket_sockets(clips_json)
@@ -1431,11 +1484,12 @@ def build_variant(key, out_dir, save_blend=False, rig=False, clips_json=None):
 def main():
     args = parse_args()
     keys = ["v1", "v2", "v3"] if args.variant == "all" else [args.variant]
-    reports = [build_variant(k, args.out_dir, args.save_blend, args.rig, args.clips_json) for k in keys]
+    reports = [build_variant(k, args.out_dir, args.save_blend, args.rig, args.clips_json, args.mocap) for k in keys]
     bad = [r for r in reports if r["triangles"] > 20000 or r["lock_triangles"] > 6000 or r["bytes"] > 3 * 1024 * 1024]
     if bad:
         print("AVATAR_BUDGET_FAIL " + json.dumps(bad))
         sys.exit(1)
 
 
-main()
+if __name__ == "__main__":
+    main()

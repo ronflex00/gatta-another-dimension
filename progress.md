@@ -149,3 +149,18 @@
 | npx playwright test | all pass | 9/9 (phase2 gait check hardened after 1 intermittent failure) | ✔ |
 | frame times, menu (RX 7600S) | 60 fps | 16 fast moves: max 16.8 ms, 0 frame > 20 ms; 3 open/back: max 16.8 ms | ✔ |
 | feel of the menu in a real hand | — | NOT CHECKED BY ME | ⚠ |
+
+## Session: 2026-12-16 (Phase 6.A — mocap locomotion, step 1)
+- CMU mocap retargeted (Idle 82_08, Walk 07_12, Run 16_46) with foot planting; 60 fps export; GLB 321 KB.
+- Runtime: blend tree on one shared phase (zero-slip rate), lean, head look-at, foot locking + leg IK.
+- Gameplay speeds changed: walk 2.4 → 2.0 m/s, run 5.6 → 4.6 m/s (the mocap gaits' natural speeds), accel 12 → 6, decel 8, turn 14 → 9.
+- Bug found by recording in game: Walk/Run stopped by the StrictMode remount (see findings).
+
+### Test Results (fresh run 2026-12-16)
+| Test | Expected | Actual | Status |
+|------|----------|--------|--------|
+| typecheck | exit 0 | exit 0 | ✔ |
+| npx vitest run | all pass | 422/422, 50 files | ✔ |
+| npm run build | exit 0 | exit 0; index 222.0 kB gz, Game 1,054 kB gz | ✔ |
+| npx playwright test | all pass | 9/9 | ✔ |
+| in-game sole drift per contact | < 2–3 cm | ≤ 2.4 cm on every segment | ✔ |

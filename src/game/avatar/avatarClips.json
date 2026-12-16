@@ -1,16 +1,16 @@
 {
-  "fps": 30,
+  "fps": 60,
   "clips": {
     "Idle": {
-      "duration": 3.0,
+      "duration": 8.333333333333334,
       "loop": true
     },
     "Walk": {
-      "duration": 0.76,
+      "duration": 0.8833333333333333,
       "loop": true
     },
     "Run": {
-      "duration": 0.64,
+      "duration": 0.7,
       "loop": true
     },
     "BasketballIdle": {
@@ -53,5 +53,26 @@
     -0.1602,
     1.9672,
     0.3408
-  ]
+  ],
+  "locomotion": {
+    "Walk": {
+      "speed": 1.967,
+      "passing": [
+        0.264,
+        0.774
+      ]
+    },
+    "Run": {
+      "speed": 4.101,
+      "passing": [
+        0.167,
+        0.738
+      ]
+    }
+  },
+  "mocap": {
+    "Idle": "82_08",
+    "Walk": "07_12",
+    "Run": "16_46"
+  }
 }

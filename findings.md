@@ -200,3 +200,53 @@ Rule applied: the name appears only where it means something — the intro and t
 - Before → after: 55 → 35 readable texts (`worldTexts().length`); worded shop blades 17 → 4, the 13 others show a neon pictogram (cup, bowl, note, scissors, moon, key, flame, drop).
 - Letter heights: section signs 0.445 m (unchanged). The court sign was 0.49 m (bigger than the sections) → same panel height as a section sign (0.72 m). Blade letters capped at 0.30 m (were 0.63 m). The DAKAR → BORDEAUX mural's painted letters 1.04 m → 0.44 m (still readable from the plaza, see `after-journey.png`).
 - Kept on purpose: the Senegal references (flags, DAKAR → BORDEAUX mural, car rapide « 221 », wax awning, baobab) and the « Recherche alternance » poster.
+
+## Phase 6 — avatar motion diagnostic (2026-12-16, before any change)
+Recorded with `node tools/record-avatar-motion.mjs before` (GPU Chromium, main street and west street, side and 3/4 views): docs/screenshots/phase-6/avatar-motion/before.webm and before-metrics.json. Contact = lower foot within 1.5 cm of its lowest point.
+
+| Segment | Speed | Planted-foot slip, mean / p90 (m/s) | Hip bob (m) |
+|---|---|---|---|
+| idle | 0 | 0.004 / 0.006 | — |
+| walk, side | 2.4 | 0.90 / 3.75 | 0.065 |
+| walk, 3/4 | 2.4 | 0.75 / 3.87 | 0.066 |
+| run, side | 5.6 | 1.76 / 6.41 | 0.095 |
+| run, 3/4 | 5.6 | 3.82 / 9.99 | 0.094 |
+| stops (walk → idle, run → idle) | → 0 | 0.15–0.20 / 0.33–0.92 | — |
+
+What is wrong, from the video, the samples and the clip code (`pose_fn` in build_avatar.py):
+1. **The clips are sine curves**, not poses: every joint is `A·sin(phase)`, so there are no contact / down / passing / up poses, no ease into the contact, no hold.
+2. **Feet slide.** The planted foot is not locked: it still moves at contact (heel strike while the foot travels forward) and at push-off. Stops slide 15–20 cm/s because Walk → Idle is a 0.22 s cross-fade while the body still moves.
+3. **Shuffling swing foot:** the ankle clears the ground by only ~1.7 cm at mid-swing in the walk; the foot barely lifts.
+4. **No heel–toe roll:** the foot angle is a fraction of the thigh angle; no heel strike, no toe-off.
+5. **Hips:** the vertical bob is a pure cos(2φ) (6.5 cm walk, 9.5 cm run) not tied to the contacts; no lateral weight shift over the standing leg; the pelvis twist is ±0.09 rad with the shoulders counter-rotating only ±0.06: the upper body looks rigid.
+6. **Arms:** symmetric sine swing from the shoulder only, small in the walk (±0.38 rad); in the run the elbows are locked near 90° (−1.1 rad constant), which reads as robotic. No delay between the shoulder and the elbow (no overlap), no hand relaxation.
+7. **Torso and head:** constant lean; the head counter-rotates by a sine; no look-around, no stabilisation of the gaze.
+8. **Idle:** a 3 s breathing sine on the chest and a small head sway; legs straight and symmetrical, weight on both feet, arms hanging in an A shape: it looks frozen.
+9. **Transitions:** hard state switches (Idle / Walk / Run thresholds + 0.22 s cross-fades). No start or stop motion, no lean when accelerating, braking or turning; the facing turns at a fixed rate (TURN_RATE 14) with the whole body rigid.
+10. **Speed match:** Walk's natural ground speed is 3.37 m/s for a 2.4 m/s walk (played at 0.71×), so the stride is too long for the speed: big compass steps.
+11. **Locks:** a vertex-shader sway of the whole mass (tips lag ≤ 5 cm, plus a tiny idle wobble): they move as one block, do not swing per lock, do not react to stops or turns with any inertia, and their geometry (40 thick tubes of almost constant radius) reads as blocks.
+12. **Hands:** mittens (no finger bones), so no grip on the ball and no relaxed hand.
+13. **Menu pose « Expériences »** (Run 0.18): elbows at right angles, frozen posture, block locks: same causes as 5–6 and 11.
+14. **Basketball clips:** IK keyframes (correct ball contact) but the same stiffness: no knee load before the jump, no follow-through of the wrist and the arm after the release, no weight transfer.
+
+## Phase 6 — avatar motion, in-game fixes (2026-12-16)
+- **Walk and Run never played in dev**: React StrictMode runs mount → cleanup → mount; the cleanup's
+  `stopAllAction()` stopped every loop and the remount only restarted Idle, so the legs stayed in the
+  bind pose while the body moved (that is also why the « before » foot-slide numbers equal the body
+  speed). Fixed by `startLocomotion()` on every mount (test `locoActions.test.ts`, red then green).
+  Production builds have no double mount, but the bug would come back with any remount.
+- **The character controller keeps the capsule 2 cm off the floor** (`createCharacterController(0.02)`):
+  the avatar is now lowered by `CONTROLLER_OFFSET` so the soles touch the ground.
+- **Idle feet floated** 1–4 cm (82_08 ground estimate, one foot off): the still clip now goes
+  through `plant_feet` with zero travel (a foot down for the whole loop is one long stance).
+- **Bind space ≠ model space**: the skin's bind space of the quantized GLB is offset ~−0.99 m in y,
+  so heights must be measured on the loaded scene's rest pose, never from `boneInverses`, and
+  `skeleton.pose()` must not be used on this rig (it writes bind-space matrices).
+- **Foot locking** (`footLock.ts` + `legIk.ts`): the lowest sole point (heel then ball, chained
+  handoff) of a planted foot stays where it landed; two-bone IK keeps the bone lengths, the knee
+  plane and the animated foot orientation; a dragged foot lets go past 25 cm; standing still, a
+  foot more than 6 cm from its idle place takes an eased 5 cm-high settle step (one foot at a time);
+  a teleport resets the locks.
+- In-game sole drift per contact (`tools/record-avatar-motion.mjs`, max over the segment):
+  walk 0.2–0.5 cm, run 1.3 cm, walking stops 0.3–1.9 cm, running stops 0.1–2.4 cm, walking turns
+  0.5 cm, running turns 1.8 cm, shot 1.7 cm. Before the lock (blend only): stops 6–20 cm.

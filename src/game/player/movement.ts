@@ -1,9 +1,10 @@
 import type { MoveIntent } from '../input/keymap'
 
-export const WALK_SPEED = 2.4 // m/s
-export const RUN_SPEED = 5.6 // m/s
-export const ACCEL_RATE = 12 // exponential rate toward the target velocity
-export const TURN_RATE = 14 // exponential rate for the avatar facing
+export const WALK_SPEED = 2.0 // m/s, the mocap brisk walk at its natural rate
+export const RUN_SPEED = 4.6 // m/s, the mocap run played ~1.1x
+export const ACCEL_RATE = 6 // exponential rate toward a faster target velocity (~0.5 s to full speed)
+export const DECEL_RATE = 8 // exponential rate when slowing down or stopping
+export const TURN_RATE = 9 // exponential rate for the avatar facing
 export const GRAVITY = 20 // m/s²
 
 export interface Vec2 {
@@ -31,8 +32,10 @@ export function desiredVelocity(intent: MoveIntent, cameraYaw: number): Vec2 {
   return { x: (x / len) * speed, z: (z / len) * speed }
 }
 
-export function approachVelocity(current: Vec2, target: Vec2, dt: number, rate = ACCEL_RATE): Vec2 {
-  const t = dampFactor(rate, dt)
+/** Eases the velocity toward the target: progressive start, slightly quicker stop. */
+export function approachVelocity(current: Vec2, target: Vec2, dt: number, rate?: number): Vec2 {
+  const slowing = Math.hypot(target.x, target.z) < Math.hypot(current.x, current.z)
+  const t = dampFactor(rate ?? (slowing ? DECEL_RATE : ACCEL_RATE), dt)
   return { x: current.x + (target.x - current.x) * t, z: current.z + (target.z - current.z) * t }
 }
 

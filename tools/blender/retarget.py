@@ -1,0 +1,469 @@
+"""Retargets CMU mocap (mocap.py) onto the GattaRig skeleton. numpy only: testable outside Blender.
+
+Method (per frame):
+  1. Heading: the whole take is turned about Z so that the travel direction (or the pelvis facing,
+     for idles) is -Y, our rig's forward.
+  2. Rotations by direction matching: our bone o mapped to mocap bone m gets the global rotation
+     D_o = D_m(t) . A_o, where D_m is the mocap global rotation (the ASF rest pose has every
+     global rotation = identity) and A_o turns our rest bone onto the mocap rest direction.
+  3. Translation: positions are scaled by k = our leg length / mocap leg length about the ground,
+     the hips follow the mocap hip joints, and the in-place clip removes a constant velocity.
+  4. Legs: two-bone IK puts our ankles exactly on the scaled mocap ankles (knee towards the FK knee),
+     so the planted feet stay planted in the moving frame: zero slip once the runtime moves the
+     character at `speed` x playback rate.
+  5. Loops: a gait cycle between two left heel strikes, with the seam error spread over the cycle.
+Output poses use build_avatar.py's convention: per bone the rotation relative to its parent,
+expressed in armature axes (3x3), and 'Hips_loc' (translation of the Hips head, armature axes).
+"""
+import math
+import numpy as np
+
+import mocap
+
+MAP = {
+    "Hips": "root", "Spine": "lowerback", "Chest": "thorax", "Neck": "upperneck", "Head": "head",
+    "Shoulder_L": "lclavicle", "UpperArm_L": "lhumerus", "LowerArm_L": "lradius", "Hand_L": "lwrist",
+    "Shoulder_R": "rclavicle", "UpperArm_R": "rhumerus", "LowerArm_R": "rradius", "Hand_R": "rwrist",
+    "UpperLeg_L": "lfemur", "LowerLeg_L": "ltibia", "Foot_L": "lfoot",
+    "UpperLeg_R": "rfemur", "LowerLeg_R": "rtibia", "Foot_R": "rfoot",
+}
+
+
+def unit(v):
+    n = np.linalg.norm(v)
+    return v / n if n > 1e-12 else v
+
+
+def axis_angle(axis, ang):
+    x, y, z = unit(np.asarray(axis, dtype=float))
+    c, s = math.cos(ang), math.sin(ang)
+    C = 1 - c
+    return np.array([[c + x * x * C, x * y * C - z * s, x * z * C + y * s],
+                     [y * x * C + z * s, c + y * y * C, y * z * C - x * s],
+                     [z * x * C - y * s, z * y * C + x * s, c + z * z * C]])
+
+
+def from_to(a, b):
+    """Smallest rotation taking direction a onto direction b."""
+    a, b = unit(np.asarray(a, float)), unit(np.asarray(b, float))
+    c = float(np.clip(a.dot(b), -1, 1))
+    ax = np.cross(a, b)
+    if np.linalg.norm(ax) < 1e-9:
+        if c > 0:
+            return np.eye(3)
+        perp = np.cross(a, [1, 0, 0]) if abs(a[0]) < 0.9 else np.cross(a, [0, 1, 0])
+        return axis_angle(perp, math.pi)
+    return axis_angle(ax, math.acos(c))
+
+
+def rot_z(a):
+    return axis_angle((0, 0, 1), a)
+
+
+# ---------------------------------------------------------------- quaternions (w, x, y, z)
+
+def mat_to_quat(m):
+    t = m[0, 0] + m[1, 1] + m[2, 2]
+    if t > 0:
+        s = math.sqrt(t + 1.0) * 2
+        q = [0.25 * s, (m[2, 1] - m[1, 2]) / s, (m[0, 2] - m[2, 0]) / s, (m[1, 0] - m[0, 1]) / s]
+    elif m[0, 0] > m[1, 1] and m[0, 0] > m[2, 2]:
+        s = math.sqrt(1.0 + m[0, 0] - m[1, 1] - m[2, 2]) * 2
+        q = [(m[2, 1] - m[1, 2]) / s, 0.25 * s, (m[0, 1] + m[1, 0]) / s, (m[0, 2] + m[2, 0]) / s]
+    elif m[1, 1] > m[2, 2]:
+        s = math.sqrt(1.0 + m[1, 1] - m[0, 0] - m[2, 2]) * 2
+        q = [(m[0, 2] - m[2, 0]) / s, (m[0, 1] + m[1, 0]) / s, 0.25 * s, (m[1, 2] + m[2, 1]) / s]
+    else:
+        s = math.sqrt(1.0 + m[2, 2] - m[0, 0] - m[1, 1]) * 2
+        q = [(m[1, 0] - m[0, 1]) / s, (m[0, 2] + m[2, 0]) / s, (m[1, 2] + m[2, 1]) / s, 0.25 * s]
+    q = np.array(q)
+    return q / np.linalg.norm(q)
+
+
+def quat_to_mat(q):
+    w, x, y, z = q / np.linalg.norm(q)
+    return np.array([[1 - 2 * (y * y + z * z), 2 * (x * y - z * w), 2 * (x * z + y * w)],
+                     [2 * (x * y + z * w), 1 - 2 * (x * x + z * z), 2 * (y * z - x * w)],
+                     [2 * (x * z - y * w), 2 * (y * z + x * w), 1 - 2 * (x * x + y * y)]])
+
+
+def slerp(q0, q1, t):
+    d = float(np.dot(q0, q1))
+    if d < 0:
+        q1, d = -q1, -d
+    if d > 0.9995:
+        q = q0 + (q1 - q0) * t
+        return q / np.linalg.norm(q)
+    th = math.acos(d)
+    return (math.sin((1 - t) * th) * q0 + math.sin(t * th) * q1) / math.sin(th)
+
+
+def blend_mat(a, b, t):
+    return quat_to_mat(slerp(mat_to_quat(a), mat_to_quat(b), t))
+
+
+# ---------------------------------------------------------------- our rig
+
+class Rig:
+    def __init__(self, table):
+        self.table = table
+        self.head = {n: np.array(h, float) for n, (h, _, _) in table.items()}
+        self.tail = {n: np.array(t, float) for n, (_, t, _) in table.items()}
+        self.parent = {n: p for n, (_, _, p) in table.items()}
+        self.order = []
+        seen = set()
+
+        def visit(n):
+            if n in seen:
+                return
+            if self.parent[n]:
+                visit(self.parent[n])
+            seen.add(n)
+            self.order.append(n)
+        for n in table:
+            visit(n)
+        self.thigh = np.linalg.norm(self.head["LowerLeg_L"] - self.head["UpperLeg_L"])
+        self.shin = np.linalg.norm(self.head["Foot_L"] - self.head["LowerLeg_L"])
+        self.leg = self.thigh + self.shin
+        self.ankle_z = self.head["Foot_L"][2]
+
+    def rest_dir(self, n):
+        return unit(self.tail[n] - self.head[n])
+
+    def fk(self, glob, hips_loc):
+        """Heads of every bone for global rotation deltas `glob` (missing = parent's)."""
+        pos, G = {}, {}
+        for n in self.order:
+            p = self.parent[n]
+            G[n] = glob.get(n, G[p] if p else np.eye(3))
+            if p is None:
+                pos[n] = self.head[n] + hips_loc
+            else:
+                pos[n] = pos[p] + G[p] @ (self.head[n] - self.head[p])
+        return pos, G
+
+    def locals(self, glob):
+        """Per-bone rotation relative to the parent, in armature axes: L = G_parent^-1 . G."""
+        out = {}
+        G = {}
+        for n in self.order:
+            p = self.parent[n]
+            G[n] = glob.get(n, G[p] if p else np.eye(3))
+            out[n] = (G[p].T @ G[n]) if p else G[n]
+        return out
+
+
+def two_bone_ik(hip, knee_fk, target, a, b):
+    """Knee position for a thigh of length a and shin b reaching `target`, bent towards knee_fk."""
+    d = target - hip
+    dist = np.linalg.norm(d)
+    reach = min(dist, (a + b) * 0.9995)
+    dn = unit(d)
+    cos_a = (a * a + reach * reach - b * b) / (2 * a * reach)
+    ang = math.acos(float(np.clip(cos_a, -1, 1)))
+    pole = knee_fk - hip
+    perp = pole - dn * pole.dot(dn)
+    if np.linalg.norm(perp) < 1e-6:
+        perp = np.array([0.0, -1.0, 0.0])  # knee forward
+    perp = unit(perp)
+    knee = hip + (dn * math.cos(ang) + perp * math.sin(ang)) * a
+    ankle = hip + dn * reach
+    return knee, ankle
+
+
+# ---------------------------------------------------------------- retarget
+
+def prepare(sk, frames, rig, heading=None, arm_spread=0.0):
+    """Per frame global rotation deltas for our bones (heading applied), plus mocap landmarks."""
+    rest = mocap.rest_directions(sk)
+    A = {}
+    for o, m in MAP.items():
+        if o == "Hips":
+            A[o] = np.eye(3)
+        elif o.startswith("Foot_"):
+            # both rest poses stand on flat feet, but our bone runs ankle -> sneaker toe (28 deg down)
+            # and CMU's ankle -> ball (13 deg down): match only the heading, so soles stay flat
+            flat = lambda v: np.array([v[0], v[1], 0.0])
+            A[o] = from_to(flat(rig.rest_dir(o)), flat(rest[m]))
+        else:
+            A[o] = from_to(rig.rest_dir(o), rest[m])
+    H = np.eye(3) if heading is None else heading
+    out = []
+    for fr in frames:
+        glob = {o: H @ fr[m][0] @ A[o] for o, m in MAP.items()}
+        if arm_spread:
+            for o, sx in (("UpperArm_L", 1), ("UpperArm_R", -1)):
+                fwd = glob["Chest"] @ np.array([0, -1.0, 0])
+                glob[o] = axis_angle(fwd, -arm_spread * sx) @ glob[o]
+        land = {
+            "hipmid": H @ (0.5 * (fr["lfemur"][2] + fr["rfemur"][2])),
+            "ankle_L": H @ fr["ltibia"][1], "ankle_R": H @ fr["rtibia"][1],
+            "toe_L": H @ fr["ltoes"][2], "toe_R": H @ fr["rtoes"][2],
+            "root": H @ fr["root"][1],
+        }
+        out.append((glob, land))
+    return out
+
+
+def solve(rig, prepared, k, ground, shift, seam=False, foot_spread=0.0):
+    """IK pass. shift(i) -> horizontal offset (3,) removed from frame i (in-place clips).
+    seam: the take is one loop cycle whose last frame should equal the first one; the error is
+    spread linearly over the cycle (rotations and IK targets) before the legs are solved."""
+    n = len(prepared)
+
+    def scale(p, s):
+        return np.array([k * p[0], k * p[1], rig.ankle_z + k * (p[2] - ground)]) - s
+    frames = []
+    for i, (glob, land) in enumerate(prepared):
+        s = shift(i)
+        t = {name: scale(land[name], s) for name in ("hipmid", "ankle_L", "ankle_R")}
+        # our sneakers are wider than the performer's shoes: widen the track so they never cross
+        t["ankle_L"][0] += foot_spread
+        t["ankle_R"][0] -= foot_spread
+        frames.append((dict(glob), t))
+    if seam and n > 2:
+        g0, t0 = frames[0]
+        g1, t1 = frames[-1]
+        corr = {b: g0[b] @ g1[b].T for b in g0}
+        for i, (glob, t) in enumerate(frames):
+            w = i / (n - 1)
+            for b in glob:
+                glob[b] = blend_mat(np.eye(3), corr[b], w) @ glob[b]
+            for name in t:
+                t[name] = t[name] + w * (t0[name] - t1[name])
+    return ik_pass(rig, frames)
+
+
+def ik_pass(rig, frames):
+    """frames: [(glob, targets)] -> poses with the legs solved onto the ankle targets."""
+    poses = []
+    for glob, t in frames:
+        glob = dict(glob)
+        hips_loc = t["hipmid"] - rig.head["Hips"]
+        pos, G = rig.fk(glob, hips_loc)
+        for sfx in ("L", "R"):
+            hip = pos[f"UpperLeg_{sfx}"]
+            knee, ankle = two_bone_ik(hip, pos[f"LowerLeg_{sfx}"], t[f"ankle_{sfx}"], rig.thigh, rig.shin)
+            up_rest = rig.head[f"LowerLeg_{sfx}"] - rig.head[f"UpperLeg_{sfx}"]
+            lo_rest = rig.head[f"Foot_{sfx}"] - rig.head[f"LowerLeg_{sfx}"]
+            # keep each bone's twist: turn the FK global onto the IK direction
+            g_up = G[f"UpperLeg_{sfx}"]
+            g_up = from_to(g_up @ up_rest, knee - hip) @ g_up
+            # the shin first follows the thigh's correction, then turns onto the ankle
+            g_lo = from_to(G[f"UpperLeg_{sfx}"] @ up_rest, knee - hip) @ G[f"LowerLeg_{sfx}"]
+            g_lo = from_to(g_lo @ lo_rest, ankle - knee) @ g_lo
+            glob[f"UpperLeg_{sfx}"] = g_up
+            glob[f"LowerLeg_{sfx}"] = g_lo
+        poses.append({"rot": rig.locals(glob), "Hips_loc": hips_loc, "glob": glob, "targets": t})
+    return poses
+
+
+# Sole points of our sneaker relative to the ankle in the rest pose (Blender axes, -Y forward).
+HEEL = np.array([0.0, 0.05, -0.092])
+BALL = np.array([0.0, -0.11, -0.088])
+
+
+def _yaw_of(g):
+    f = g @ np.array([0.0, -1.0, 0.0])
+    return math.atan2(f[1], f[0])
+
+
+def plant_feet(rig, poses, step, fps=30, contact_eps=0.012, max_slide=0.6, clearance=0.02, blend=2):
+    sole_z = rig.ankle_z + HEEL[2]  # where the rest pose puts the soles: the game's ground
+    """Foot locking on a closed in-place loop. In the moving frame (local + step * index, step =
+    travel per frame) the sole point that touches the ground (heel, then ball of the foot) must not
+    move: each contact phase anchors it where it landed, on the floor, keeps the foot's heading
+    (a flat foot does not twist), and moves the ankle target to hold it. A sole point counts as
+    touching only if it is low AND slow (< max_slide m/s): a heel skimming the floor at the end of
+    the swing is lifted to `clearance` instead. Phases may wrap around the loop seam."""
+    n = len(poses) - 1  # last pose == first
+    targets = [dict(p["targets"]) for p in poses[:n]]
+    globs = [dict(p["glob"]) for p in poses[:n]]
+    for sfx in ("L", "R"):
+        G = [g[f"Foot_{sfx}"] for g in globs]
+        ank = [t[f"ankle_{sfx}"].copy() for t in targets]
+        offs = (("heel", HEEL), ("ball", BALL))
+        local = {k: np.array([ank[i] + G[i] @ off for i in range(n)]) for k, off in offs}
+        world = {k: np.array([local[k][i] + step * i for i in range(n)]) for k, _ in offs}
+        floor = min(local["heel"][:, 2].min(), local["ball"][:, 2].min())
+        down = {}
+        for k, _ in offs:
+            v = np.array([np.linalg.norm((world[k][(i + 1) % n] + (step * n if i == n - 1 else 0) - world[k][i - 1]
+                                          - (0 if i > 0 else -step * n))[:2]) * fps / 2 for i in range(n)])
+            down[k] = (local[k][:, 2] < floor + contact_eps) & (v < max_slide)
+        holder = [("heel" if down["heel"][i] else "ball" if down["ball"][i] else None) for i in range(n)]
+        start = next((i for i in range(n) if holder[i] is None), None)
+        if start is None:
+            start = n - 1  # down for the whole loop (an idle): one stance from frame 0
+        corr = np.zeros((n, 3))
+        w = np.zeros(n)
+        cur, anchor, yaw0 = None, None, 0.0
+        for j in range(1, n + 1):
+            u = start + j
+            i = u % n
+            h = holder[i]
+            if h != cur:
+                if h and cur is None:
+                    yaw0 = _yaw_of(G[i])  # heading at touch-down, kept for the whole stance
+                if h:
+                    G[i] = rot_z(yaw0 - _yaw_of(G[i])) @ G[i]
+                    if cur and anchor is not None:
+                        # heel -> ball in one stance: the ball stays where the heel-locked foot puts it
+                        prev = HEEL if cur == "heel" else BALL
+                        anchor = anchor - G[i] @ prev + G[i] @ (HEEL if h == "heel" else BALL)
+                    else:
+                        anchor = local[h][i] + step * u
+                    anchor[2] = sole_z
+                else:
+                    anchor = None
+                cur = h
+            if anchor is not None:
+                G[i] = rot_z(yaw0 - _yaw_of(G[i])) @ G[i]  # idempotent on the switch frame
+                off = HEEL if h == "heel" else BALL
+                corr[i] = anchor - G[i] @ off - step * u - ank[i]
+                w[i] = 1.0
+            else:
+                # swing: never brush the floor
+                low = min((ank[i] + G[i] @ off)[2] for _, off in offs)
+                if low < sole_z + clearance:
+                    corr[i] = np.array([0.0, 0.0, sole_z + clearance - low])
+                    w[i] = -1.0  # marks a lift, kept as is by the blending below
+        ws = np.where(w != 0, 1.0, 0.0)
+        for i in range(n):
+            if w[i] == 0:
+                near = [d for d in sorted(range(-blend, blend + 1), key=abs) if w[(i + d) % n] > 0]
+                if near:
+                    ws[i] = 1 - abs(near[0]) / (blend + 1)
+                    corr[i] = corr[(i + near[0]) % n]
+        for i in range(n):
+            targets[i][f"ankle_{sfx}"] = ank[i] + corr[i] * ws[i]
+            globs[i][f"Foot_{sfx}"] = G[i]
+    frames = [(globs[i], targets[i]) for i in range(n)]
+    frames.append(frames[0])
+    return frames
+
+
+def heading_from_travel(prepared, a, b):
+    d = prepared[b][1]["root"] - prepared[a][1]["root"]
+    yaw = math.atan2(d[1], d[0])
+    return rot_z(-math.pi / 2 - yaw)  # travel -> -Y
+
+
+def heading_from_pelvis(frames):
+    """Mean facing of the pelvis (left hip -> right hip lateral axis) turned to -Y."""
+    acc = np.zeros(2)
+    for fr in frames:
+        lat = fr["lfemur"][2] - fr["rfemur"][2]
+        fwd = np.cross(lat, [0, 0, 1.0])  # left x up = forward
+        acc += unit(fwd[:2])
+    yaw = math.atan2(acc[1], acc[0])
+    return rot_z(-math.pi / 2 - yaw)
+
+
+def ground_height(frames):
+    """Ankle height of a planted foot in the take (median of the lowest 20% ankle heights)."""
+    z = np.sort(np.array([[fr["ltibia"][1][2], fr["rtibia"][1][2]] for fr in frames]).ravel())
+    return float(np.median(z[: max(1, len(z) // 5)]))
+
+
+def resample(frames, a, b, n_out, inclusive=True):
+    """Picks n_out(+1) frames uniformly in [a, b] (nearest, source at 120 fps)."""
+    idx = [a + (b - a) * i / n_out for i in range(n_out + (1 if inclusive else 0))]
+    return [frames[int(round(x))] for x in idx]
+
+
+# ---------------------------------------------------------------- clip builders
+
+def _strikes_120(frames, side="l"):
+    c = mocap.foot_contacts(frames, side, fps=120, speed_max=0.3)
+    return mocap.strikes(c)
+
+
+def pick_cycle(frames):
+    """Two consecutive heel strikes of the same foot (left first, else right), nearest the
+    middle of the take among the cycles of typical speed."""
+    root = np.array([f["root"][1] for f in frames])
+    cands = []
+    for side in ("l", "r"):
+        s = _strikes_120(frames, side)
+        for a, b in zip(s, s[1:]):
+            if b - a < 40:  # < 0.33 s: a contact flicker, not a cycle
+                continue
+            sp = np.linalg.norm(root[b, :2] - root[a, :2]) / ((b - a) / 120)
+            cands.append((a, b, sp))
+        if cands:
+            break
+    if not cands:
+        raise ValueError("no gait cycle found")
+    med = float(np.median([c[2] for c in cands]))
+    mid = len(frames) / 2
+    a, b, _ = min(cands, key=lambda c: abs(c[2] - med) / med * 4 + abs((c[0] + c[1]) / 2 - mid) / len(frames))
+    return a, b
+
+
+def build_cycle(sk, frames, rig, fps=30, cycle=None, arm_spread=0.0, foot_spread=0.0):
+    """In-place loop from one gait cycle. Returns (poses, info)."""
+    a, b = cycle or pick_cycle(frames)
+    n_out = max(2, int(round((b - a) / (120 / fps))))
+    picked = resample(frames, a, b, n_out)
+    pre = prepare(sk, frames[a:b + 1], rig)  # heading from the cycle's own travel
+    H = heading_from_travel(pre, 0, len(pre) - 1)
+    prep = prepare(sk, picked, rig, heading=H, arm_spread=arm_spread)
+    k = rig.leg / mocap.leg_length(sk)
+    ground = ground_height(frames)
+    r0 = prep[0][1]["root"]
+    r1 = prep[-1][1]["root"]
+    travel = np.array([k * (r1[0] - r0[0]), k * (r1[1] - r0[1]), 0.0])
+    base = np.array([k * r0[0], k * r0[1], 0.0])
+    poses = solve(rig, prep, k, ground, lambda i: base + travel * (i / n_out), seam=True, foot_spread=foot_spread)
+    poses = ik_pass(rig, plant_feet(rig, poses, travel / n_out, fps=fps))
+    dur = n_out / fps
+    poses, strike = start_at_left_strike(poses)
+    info = {"source": None, "range120": [int(a), int(b)], "frames": n_out, "duration": dur,
+            "speed": float(np.linalg.norm(travel[:2]) / dur), "k": k, "ground": ground,
+            "leftStrikeShift": strike, "passing": passing_phases(poses)}
+    return poses, info
+
+
+def _left_contact(poses):
+    z = np.array([p["targets"]["ankle_L"][2] for p in poses[:-1]])
+    return z < z.min() + 0.02
+
+
+def start_at_left_strike(poses):
+    """Rotates a closed loop (last pose == first) so frame 0 is the left heel strike: every gait
+    clip then shares the same phase convention and walk/run blend without scissoring the legs."""
+    n = len(poses) - 1
+    c = _left_contact(poses)
+    strikes = [i for i in range(n) if c[i] and not c[i - 1]]
+    s = strikes[0] if strikes else 0
+    loop = poses[s:n] + poses[:s]
+    return loop + [loop[0]], s
+
+
+def passing_phases(poses):
+    """Cycle fractions where the swing ankle passes the planted one (feet closest along the travel
+    axis): the runtime starts a walk from the nearest one."""
+    n = len(poses) - 1
+    d = np.array([abs(p["targets"]["ankle_L"][1] - p["targets"]["ankle_R"][1]) for p in poses[:-1]])
+    mins = [i for i in range(n) if d[i] <= d[i - 1] and d[i] <= d[(i + 1) % n]]
+    mins.sort(key=lambda i: d[i])
+    return sorted(round(i / n, 3) for i in mins[:2])
+
+
+def build_still(sk, frames, rig, a, b, fps=30, arm_spread=0.0, foot_spread=0.0):
+    """In-place loop (idle) from the take range [a, b] at 120 fps: feet kept where they stand."""
+    n_out = max(2, int(round((b - a) / (120 / fps))))
+    picked = resample(frames, a, b, n_out)
+    H = heading_from_pelvis(picked)
+    prep = prepare(sk, picked, rig, heading=H, arm_spread=arm_spread)
+    k = rig.leg / mocap.leg_length(sk)
+    ground = ground_height(frames[a:b + 1])
+    feet = [0.5 * (p[1]["ankle_L"] + p[1]["ankle_R"]) for p in prep]
+    c = np.mean(feet, axis=0)
+    base = np.array([k * c[0], k * c[1], 0.0])
+    poses = solve(rig, prep, k, ground, lambda i: base, seam=True, foot_spread=foot_spread)
+    # feet on the floor and still while they bear weight (a still clip: no travel)
+    poses = ik_pass(rig, plant_feet(rig, poses, np.zeros(3), fps=fps, contact_eps=0.02, max_slide=0.3))
+    info = {"range120": [int(a), int(b)], "frames": n_out, "duration": n_out / fps, "speed": 0.0, "k": k, "ground": ground}
+    return poses, info

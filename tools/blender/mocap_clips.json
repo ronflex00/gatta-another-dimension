@@ -1,0 +1,36 @@
+{
+  "source": "CMU Graphics Lab Motion Capture Database, http://mocap.cs.cmu.edu/ (ASF/AMC, 120 fps). Download the listed files into ~/.cache/gatta-mocap/cmu/ (or GATTA_MOCAP). See docs/ASSETS_LICENSES.md.",
+  "clips": {
+    "Idle": {
+      "subject": "82",
+      "trial": "82_08",
+      "mode": "still",
+      "range": [
+        0,
+        1000
+      ],
+      "armSpread": 4,
+      "footSpread": 0.02,
+      "note": "stand still",
+      "fps": 30
+    },
+    "Walk": {
+      "subject": "07",
+      "trial": "07_12",
+      "mode": "cycle",
+      "armSpread": 4,
+      "footSpread": 0.025,
+      "note": "brisk walk",
+      "fps": 60
+    },
+    "Run": {
+      "subject": "16",
+      "trial": "16_46",
+      "mode": "cycle",
+      "armSpread": 3,
+      "footSpread": 0.02,
+      "note": "run/jog",
+      "fps": 60
+    }
+  }
+}

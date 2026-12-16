@@ -8,3 +8,5 @@ public/models/variants
 
 # style references (copyrighted, never committed nor bundled)
 docs/references/
+
+__pycache__/

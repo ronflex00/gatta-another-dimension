@@ -17,6 +17,25 @@ const IDLE: MoveIntent = { forward: 0, right: 0, run: false }
 const CAPSULE_HALF = 0.55
 const CAPSULE_RADIUS = 0.3
 
+const POI_RADIUS = 7 // m: the head turns toward a section door or the ball within this distance
+
+function pointOfInterest(px: number, pz: number, zones: readonly Zone[]) {
+  let best: Zone | null = null
+  let bestD = POI_RADIUS
+  for (const z of zones) {
+    const d = Math.hypot(z.x - px, z.z - pz)
+    if (d <= bestD) {
+      bestD = d
+      best = z
+    }
+  }
+  return best ? { x: best.x, y: best.id === 'ball' ? 0.3 : 1.7, z: best.z } : null
+}
+
+/** Gap the character controller keeps between the capsule and the ground (m); the avatar's feet
+ * are lowered by it so that they touch the floor. */
+export const CONTROLLER_OFFSET = 0.02
+
 export function Player({ zones }: { zones: readonly Zone[] }) {
   const body = useRef<RapierRigidBody>(null)
   const collider = useRef<RapierCollider>(null)
@@ -28,7 +47,7 @@ export function Player({ zones }: { zones: readonly Zone[] }) {
   // otherwise keep using a controller that the first cleanup already freed.
   const controllerRef = useRef<ReturnType<typeof world.createCharacterController> | null>(null)
   useEffect(() => {
-    const c = world.createCharacterController(0.02)
+    const c = world.createCharacterController(CONTROLLER_OFFSET)
     c.enableAutostep(0.3, 0.2, true)
     c.enableSnapToGround(0.3)
     c.setMaxSlopeClimbAngle((50 * Math.PI) / 180)
@@ -79,6 +98,7 @@ export function Player({ zones }: { zones: readonly Zone[] }) {
     else if (Math.hypot(vel.x, vel.z) > 0.3) facing.current = dampAngle(facing.current, facingYaw(vel), TURN_RATE, dt)
     v.rotation.y = facing.current
     useGameStore.getState().setNearby(nearestZone(playerState.position.x, playerState.position.z, zones))
+    playerState.poi = pointOfInterest(playerState.position.x, playerState.position.z, zones)
   })
 
   return (
@@ -86,13 +106,15 @@ export function Player({ zones }: { zones: readonly Zone[] }) {
       <CapsuleCollider ref={collider} args={[CAPSULE_HALF, CAPSULE_RADIUS]} position={[0, CAPSULE_HALF + CAPSULE_RADIUS, 0]} />
       <group ref={visual}>
         {/* The placeholder shows while the GLB streams in, and stays if it fails to load or set up. */}
-        <AvatarSlot load={loadAvatar} fallback={<ProceduralAvatar />}>
-          {(gltf) => (
-            <AvatarBoundary fallback={<ProceduralAvatar />}>
-              <GltfAvatar gltf={gltf} />
-            </AvatarBoundary>
-          )}
-        </AvatarSlot>
+        <group position-y={-CONTROLLER_OFFSET}>
+          <AvatarSlot load={loadAvatar} fallback={<ProceduralAvatar />}>
+            {(gltf) => (
+              <AvatarBoundary fallback={<ProceduralAvatar />}>
+                <GltfAvatar gltf={gltf} />
+              </AvatarBoundary>
+            )}
+          </AvatarSlot>
+        </group>
       </group>
     </RigidBody>
   )

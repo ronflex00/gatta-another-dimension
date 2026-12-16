@@ -6,7 +6,7 @@ import { AnimationMixer, Mesh, SkinnedMesh, Vector3, type Object3D } from 'three
 import { GLTFLoader, type GLTF } from 'three/addons/loaders/GLTFLoader.js'
 import { MeshoptDecoder } from 'three/addons/libs/meshopt_decoder.module.js'
 import { beforeAll, describe, expect, it } from 'vitest'
-import { AVATAR } from './characterConfig'
+import { AVATAR, GAIT } from './characterConfig'
 import { AVATAR_CLIPS, HAND_BONE, measureBallSocket } from './ballSocket'
 
 /** Contract between the Blender generator and the runtime, checked on the shipped file. */
@@ -19,6 +19,58 @@ beforeAll(async () => {
   gltf = await new GLTFLoader().setMeshoptDecoder(MeshoptDecoder)
     .parseAsync(buf.buffer.slice(buf.byteOffset, buf.byteOffset + buf.byteLength), '')
 })
+
+/**
+ * Plays an in-place gait loop for two cycles while the root moves forward (+Z) at `speed`, and
+ * follows the two points of each sole that touch the ground: the heel (strike, foot flat) and the
+ * ball of the foot (push-off). For each phase where such a point is down (within 1 cm of its lowest
+ * height), it measures how far that point drifts on the ground in world space. The ankle itself
+ * legitimately travels while the foot rolls from heel to toe, so it is not the right probe.
+ */
+function measureSlip(state: 'Walk' | 'Run', speed: number) {
+  const clip = gltf.animations.find((c) => c.name === AVATAR.clips[state])!
+  const feet = ['Foot_L', 'Foot_R'].map((n) => gltf.scene.getObjectByName(n)!)
+  // sole points in each foot bone's space, from the bind pose: heel 5 cm behind and 9 cm below the
+  // ankle, ball of the foot 11 cm forward and 9 cm down (both on the sole)
+  gltf.scene.updateMatrixWorld(true)
+  const probes = feet.map((f) => {
+    const ankle = f.getWorldPosition(new Vector3())
+    return [ankle.clone().add(new Vector3(0, -0.092, -0.05)), ankle.clone().add(new Vector3(0, -0.088, 0.11))]
+      .map((w) => f.worldToLocal(w))
+  })
+  const mixer = new AnimationMixer(gltf.scene)
+  mixer.clipAction(clip).play()
+  const n = 400
+  const dt = (2 * clip.duration) / n
+  const tracks: Vector3[][] = [[], [], [], []] // L heel, L ball, R heel, R ball
+  mixer.update(0)
+  for (let i = 0; i <= n; i++) {
+    gltf.scene.updateMatrixWorld(true)
+    feet.forEach((f, k) => probes[k]!.forEach((q, j) => {
+      tracks[k * 2 + j]!.push(f.localToWorld(q.clone()).add(new Vector3(0, 0, speed * i * dt)))
+    }))
+    mixer.update(dt)
+  }
+  mixer.stopAllAction()
+  mixer.uncacheRoot(gltf.scene)
+  const slips: number[] = []
+  for (const track of tracks) {
+    const minY = Math.min(...track.map((p) => p.y))
+    let start: Vector3 | null = null
+    let worst = 0
+    for (const p of track) {
+      if (p.y < minY + 0.01) {
+        start ??= p
+        worst = Math.max(worst, Math.hypot(p.x - start.x, p.z - start.z))
+      } else if (start) {
+        slips.push(worst)
+        start = null
+        worst = 0
+      }
+    }
+  }
+  return { slips, contacts: slips.length }
+}
 
 const meshes = (root: Object3D) => {
   const out: Mesh[] = []
@@ -86,34 +138,18 @@ describe('avatar GLB', () => {
     expect(toe.z).toBeGreaterThan(heel.z)
   })
 
-  it('declares natural speeds that match the planted foot in each gait (no foot sliding)', () => {
+  it('keeps each planted foot still on the ground when the root moves at the declared gait speed (zero slip)', () => {
     for (const state of ['Walk', 'Run'] as const) {
-      const clip = gltf.animations.find((c) => c.name === AVATAR.clips[state])!
-      const mixer = new AnimationMixer(gltf.scene)
-      mixer.clipAction(clip).play()
-      const feet = ['Foot_L', 'Foot_R'].map((n) => gltf.scene.getObjectByName(n)!)
-      const n = 240
-      const dt = clip.duration / n
-      const samples: Vector3[][] = []
-      mixer.update(0)
-      for (let i = 0; i <= n; i++) {
-        gltf.scene.updateMatrixWorld(true)
-        samples.push(feet.map((f) => f.getWorldPosition(new Vector3())))
-        mixer.update(dt)
-      }
-      const minY = Math.min(...samples.flat().map((p) => p.y))
-      let dist = 0
-      let time = 0
-      for (let i = 1; i < samples.length; i++) {
-        const k = samples[i]![0]!.y <= samples[i]![1]!.y ? 0 : 1
-        const dz = samples[i]![k]!.z - samples[i - 1]![k]!.z
-        if (samples[i]![k]!.y < minY + 0.03 && dz < 0) { dist -= dz; time += dt }
-      }
-      mixer.stopAllAction()
-      mixer.uncacheRoot(gltf.scene)
-      const measured = dist / time
-      expect(Math.abs(measured - AVATAR.naturalSpeed[state]) / measured).toBeLessThan(0.1)
+      const { slips, contacts } = measureSlip(state, GAIT[state].speed)
+      expect(contacts, state).toBeGreaterThanOrEqual(2) // both feet land once per cycle
+      // drift of a planted ankle over its whole contact phase, metres
+      expect(Math.max(...slips), `${state} slips ${slips.map((v) => v.toFixed(3))}`).toBeLessThan(0.02)
     }
+  })
+
+  it('slides clearly if the gait speed were wrong (the slip measure is sensitive)', () => {
+    const { slips } = measureSlip('Walk', GAIT.Walk.speed * 1.3)
+    expect(Math.max(...slips)).toBeGreaterThan(0.04)
   })
 
   it('has the basketball clips with the durations of the exported timings', () => {

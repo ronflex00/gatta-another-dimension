@@ -4,7 +4,7 @@
 A desktop browser 3D portfolio. It is an original anime/cel-shaded urban district, explored in third person by a code-generated avatar of Gatta. It has a GATTA STREETBALL court with a "5 SHOTS CHALLENGE" mini-game, animated React overlays for the portfolio content, a recruiter mode and a mobile fallback page. It targets ~60 FPS.
 
 ## Next Step
-Phase 6 checkpoint (recruiter main menu + Projets screen) done and committed locally. STOP: wait for Gatta's review of the video and captures in docs/screenshots/phase-6/menus/ and his court-name choice (221 COURT or STREETBALL) before styling the other screens. No push.
+Phase 6.A (avatar motion + model, asked 2026-12-16): retarget the CMU clips downloaded to ~/.cache/gatta-mocap/cmu/ in tools/blender/mocap.py, then runtime blend tree, lock chains, model upgrade, menu poses, before/after video. STOP at the checkpoint for Gatta's review. No push.
 
 ## Current Phase
 Phase 6 in progress (2026-12-16): 6.0 branding done, menu checkpoint done, waiting for review
@@ -103,7 +103,8 @@ Rendering plan: static geometry merged into ONE vertex-coloured toon mesh (+ lit
 - [x] Design tokens (colours, type, spacing, radii, shadows, motion budgets) mirrored in CSS and tested; WCAG pairs tested
 - [x] Menu infrastructure: TransitionManager (one killable timeline per channel), choreography builders tested against the budgets, UI sounds on the SFX bus, « réduire les animations » setting
 - [x] CHECKPOINT: recruiter main menu + Projets screen, video and captures in docs/screenshots/phase-6/menus/
-- [ ] Gatta's review of the checkpoint and court name choice
+- [x] Gatta's review of the checkpoint: menu and Projets style validated, court name « 221 COURT » kept (2026-12-16)
+- [ ] 6.A Avatar motion + model checkpoint (see Phase 6.A below), then STOP for review
 - [ ] Same style on pause, options, in-game overlays, mini-game, the other recruiter screens
 - [ ] Options menu (quality, volumes, mute, sensitivity, invert Y, reduce motion), first-launch controls help
 - [ ] Original procedural music (Web Audio), variation near the court, autoplay-safe start
@@ -111,6 +112,18 @@ Rendering plan: static geometry merged into ONE vertex-coloured toon mesh (+ lit
 - [ ] Bundle reduction, browsers, Lighthouse on recruiter mode, SEO/OG/favicon
 - [ ] AimShot face, low-quality hitch
 - [ ] Final measures, code review, finish branch (no push)
+- **Status:** in_progress
+
+### Phase 6.A: avatar motion realism + model upgrade (asked 2026-12-16)
+- [x] Diagnostic: before.webm, metrics, 14 problems in findings.md
+- [x] CMU licence verified; clips chosen and downloaded (not committed)
+- [ ] ASF/AMC parser + retarget in Blender (Idle, Walk, Run, start/stop/turn), loops, in place, feet planted by IK
+- [ ] Runtime: speed blend tree, playback rate = speed / stride speed, slip test, lean, smoothed turn, head look-at
+- [ ] Locks: bone chains + spring simulation with collisions, finer lock geometry
+- [ ] Model: proportions, face, articulated fingers, locks, clothes folds, materials/outline, LOD
+- [ ] Basket clips (mocap body + IK arms, release synced)
+- [ ] 8 menu poses regenerated
+- [ ] Before/after video + model renders, tests, measures, commit, STOP
 - **Status:** in_progress
 
 ## Decisions Made

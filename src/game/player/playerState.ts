@@ -14,6 +14,8 @@ export const playerState = {
   body: null as RapierRigidBody | null,
   /** When set (mini-game), the avatar faces this yaw instead of its motion. */
   lockYaw: null as number | null,
+  /** Nearest point of interest (section door, ball) within a few metres: the avatar's head turns to it. */
+  poi: null as { x: number; y: number; z: number } | null,
 }
 
 export const SPAWN: [number, number, number] = [0, 0.2, 4]

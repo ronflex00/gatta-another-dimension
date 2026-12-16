@@ -65,8 +65,9 @@ test('GLB avatar replaces the placeholder and blends idle → walk → run', asy
     for (const [view, dirs] of views) {
       await setCamera(page, Math.PI, 0.2, 4.6)
       for (const k of [...keys, ...dirs]) await page.keyboard.down(k)
-      await page.waitForTimeout(800)
-      expect((await avatar(page)).locomotion).toBe(gait === 'walk' ? 'Walk' : 'Run')
+      // the gait follows the speed ramp: give slow software-GL frames time to reach it
+      await expect.poll(async () => (await avatar(page)).locomotion, { timeout: 6000 }).toBe(gait === 'walk' ? 'Walk' : 'Run')
+      await page.waitForTimeout(300)
       await page.screenshot({ path: `${SHOTS}/ingame-${gait}-${view}.png` })
       for (const k of [...keys, ...dirs]) await page.keyboard.up(k)
       await page.waitForTimeout(150)

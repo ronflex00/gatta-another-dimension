@@ -132,3 +132,20 @@
 | npx playwright test | all pass | 9/9 | ✔ |
 | measure-perf (RX 7600S, Vulkan) | < 150 calls | max 96 (spawn); 5 SHOTS in play: 79 calls high / 80 low; 1131–1295 fps | ✔ |
 | game feel / difficulty in a real hand | — | NOT CHECKED BY ME (simulated players only) | ⚠ |
+
+## Session: 2026-12-16 (Phase 6.0 and the menu checkpoint)
+- **6.0 branding** (commit c1c8d03): world texts listed by `worldText.ts` (55 → 35 readable texts, worded blades 17 → 4); the name only on the « RECHERCHE ALTERNANCE » poster in the world; wordless street art; court name « 221 COURT » or « STREETBALL » (`?court=`), comparison in docs/screenshots/phase-6/branding/court-names-compare.png.
+- **Design tokens** (`src/design/tokens.ts` + `src/styles.css`), tested: CSS mirror, AA pairs, motion budgets.
+- **Menu poses**: `npm run assets:menu` renders 8 toon poses of the rigged avatar with Blender (public/menu/pose-*.webp, ~193 KB in all).
+- **Recruiter menu** (`src/ui/recruiter/`): diagonal list, slab selection with overshoot, ransom-note titles, preview with real data, pose per entry, wipe of diagonal bands between screens, Projets gallery of tilted cards, CV & contact dock on every screen, number keys 1–8, Escape/Backspace/right click back, wheel, reduced motion = short fades. Other sections use a provisional screen until the style is validated.
+- Recording: `node tools/record-menus.mjs` (GPU Chromium) → docs/screenshots/phase-6/menus/ (navigation.webm + 11 captures, all looked at; fixes made after the first look: gallery scroll, title word wrap, kicker overlap, mobile dock).
+
+### Test Results (fresh run 2026-12-16, after the last edit)
+| Test | Expected | Actual | Status |
+|------|----------|--------|--------|
+| typecheck | exit 0 | exit 0 | ✔ |
+| npx vitest run | all pass | 393/393, 46 files | ✔ |
+| npm run build | exit 0 | exit 0; index 221.9 kB gz, Game chunk 1,051 kB gz (lazy) | ✔ |
+| npx playwright test | all pass | 9/9 (phase2 gait check hardened after 1 intermittent failure) | ✔ |
+| frame times, menu (RX 7600S) | 60 fps | 16 fast moves: max 16.8 ms, 0 frame > 20 ms; 3 open/back: max 16.8 ms | ✔ |
+| feel of the menu in a real hand | — | NOT CHECKED BY ME | ⚠ |

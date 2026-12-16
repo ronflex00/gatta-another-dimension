@@ -45,7 +45,8 @@ describe('recruiter mode', () => {
     render(<App env={desktop} />)
     await userEvent.click(screen.getByRole('button', { name: /mode recruteur/i }))
     await userEvent.click(screen.getByRole('button', { name: 'Projets' }))
-    expect(screen.getByRole('heading', { name: 'RONFLEX' })).toBeInTheDocument()
+    // the section screen arrives behind a ~180 ms wipe
+    expect(await screen.findByRole('heading', { name: 'RONFLEX' })).toBeInTheDocument()
     expect(screen.getAllByText(/à confirmer/i).length).toBeGreaterThan(0)
   })
 

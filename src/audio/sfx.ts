@@ -5,7 +5,31 @@ import { getBus, isMuted } from './bus'
  * backboard, rim ring, net swish and a light crowd cheer. All go through the SFX bus, so the
  * mute cuts them.
  */
-export type SfxKind = 'bounce' | 'board' | 'rim' | 'net' | 'crowd'
+export type UiSound = 'uiMove' | 'uiConfirm' | 'uiBack'
+export type SfxKind = 'bounce' | 'board' | 'rim' | 'net' | 'crowd' | UiSound
+
+interface UiNote { at: number; len: number; f0: number; f1: number; gain: number; type: OscillatorType }
+/**
+ * Menu sounds (Phase 6): short synthesized blips on the SFX bus. Move: one dry tick. Validate:
+ * a rising two-note snap. Back: a falling blip. Original, generated at run time.
+ */
+export const UI_SOUNDS: Record<UiSound, { notes: UiNote[]; click: number }> = {
+  uiMove: { notes: [{ at: 0, len: 0.045, f0: 1320, f1: 990, gain: 0.12, type: 'square' }], click: 0.05 },
+  uiConfirm: {
+    notes: [
+      { at: 0, len: 0.06, f0: 660, f1: 700, gain: 0.14, type: 'square' },
+      { at: 0.05, len: 0.09, f0: 990, f1: 1480, gain: 0.16, type: 'triangle' },
+    ],
+    click: 0.12,
+  },
+  uiBack: {
+    notes: [
+      { at: 0, len: 0.05, f0: 880, f1: 760, gain: 0.12, type: 'square' },
+      { at: 0.04, len: 0.08, f0: 600, f1: 360, gain: 0.12, type: 'triangle' },
+    ],
+    click: 0.06,
+  },
+}
 
 /** 0..1 loudness for an impact at `speed` m/s. */
 export const impactGain = (speed: number) => Math.min(1, Math.max(0, speed / 7)) ** 0.8
@@ -62,6 +86,18 @@ export function playSfx(kind: SfxKind, speed = 5): void {
   const { ctx, sfx } = bus
   const t = ctx.currentTime + 0.005
   const k = impactGain(speed)
+  if (kind === 'uiMove' || kind === 'uiConfirm' || kind === 'uiBack') {
+    const spec = UI_SOUNDS[kind]
+    for (const n of spec.notes) {
+      const lp = ctx.createBiquadFilter()
+      lp.type = 'lowpass'
+      lp.frequency.value = 3800
+      lp.connect(sfx)
+      tone(ctx, env(ctx, lp, t + n.at, n.gain, 0.003, n.len), t + n.at, n.len, n.f0, n.f1, n.type)
+    }
+    noiseBurst(ctx, env(ctx, sfx, t, spec.click, 0.001, 0.02), t, 0.03, 'highpass', 3000, 0.8)
+    return
+  }
   switch (kind) {
     case 'bounce': {
       // rubbery thump: falling sine + a dull slap

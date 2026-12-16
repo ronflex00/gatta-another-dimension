@@ -11,7 +11,8 @@
     "test": "vitest run",
     "test:watch": "vitest",
     "e2e": "playwright test",
-    "assets:build": "node tools/assets-build.mjs"
+    "assets:build": "node tools/assets-build.mjs",
+    "assets:menu": "node tools/assets-menu.mjs"
   },
   "dependencies": {
     "@fontsource/barlow-condensed": "^5.3.1",

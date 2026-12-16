@@ -4,10 +4,10 @@
 A desktop browser 3D portfolio. It is an original anime/cel-shaded urban district, explored in third person by a code-generated avatar of Gatta. It has a GATTA STREETBALL court with a "5 SHOTS CHALLENGE" mini-game, animated React overlays for the portfolio content, a recruiter mode and a mobile fallback page. It targets ~60 FPS.
 
 ## Next Step
-Phase 5 done and committed locally. Wait for Gatta's review before Phase 6 (UI, audio, polish). No push.
+Phase 6 checkpoint (recruiter main menu + Projets screen) done and committed locally. STOP: wait for Gatta's review of the video and captures in docs/screenshots/phase-6/menus/ and his court-name choice (221 COURT or STREETBALL) before styling the other screens. No push.
 
 ## Current Phase
-Phase 5 done (2026-12-15): STOP, waiting for Gatta's review before Phase 6
+Phase 6 in progress (2026-12-16): 6.0 branding done, menu checkpoint done, waiting for review
 
 ## Context change (2026-12-14)
 The GitHub repo `ronflex00/gatta-another-dimension` was empty, and no copy of the earlier code (sprints 3A–4C) exists on this machine. Gatta chose to **restart from zero**. The brief's Phases 1–5 are therefore shifted by one, and a new **Phase 1 — Socle** builds the foundation that the brief assumed already existed (controls, camera, intro, HUD, Esc menu, overlays, recruiter mode, mobile page).
@@ -99,11 +99,19 @@ Rendering plan: static geometry merged into ONE vertex-coloured toon mesh (+ lit
 - **Status:** complete
 
 ### Phase 6: UI, audio, polish, final perf (brief's Phase 5)
-- [ ] Centralised design system tokens; harmonise intro/HUD/pause/overlays/recruiter mode; WCAG AA, full keyboard navigation
-- [ ] Original procedural music (Web Audio), UI/footstep/ball SFX, buses, mute, autoplay-safe start
-- [ ] Loading screen with real progress, GLB preload
-- [ ] Final measures (FPS, draw calls, bundle gzip, assets), code review, finish branch (no push)
-- **Status:** pending
+- [x] 6.0 Less « GATTA » in the city: inventory, wordless street art, court name candidates, before/after captures (commit c1c8d03)
+- [x] Design tokens (colours, type, spacing, radii, shadows, motion budgets) mirrored in CSS and tested; WCAG pairs tested
+- [x] Menu infrastructure: TransitionManager (one killable timeline per channel), choreography builders tested against the budgets, UI sounds on the SFX bus, « réduire les animations » setting
+- [x] CHECKPOINT: recruiter main menu + Projets screen, video and captures in docs/screenshots/phase-6/menus/
+- [ ] Gatta's review of the checkpoint and court name choice
+- [ ] Same style on pause, options, in-game overlays, mini-game, the other recruiter screens
+- [ ] Options menu (quality, volumes, mute, sensitivity, invert Y, reduce motion), first-launch controls help
+- [ ] Original procedural music (Web Audio), variation near the court, autoplay-safe start
+- [ ] Loading screen with real progress
+- [ ] Bundle reduction, browsers, Lighthouse on recruiter mode, SEO/OG/favicon
+- [ ] AimShot face, low-quality hitch
+- [ ] Final measures, code review, finish branch (no push)
+- **Status:** in_progress
 
 ## Decisions Made
 | Decision | Rationale |
@@ -124,6 +132,10 @@ Rendering plan: static geometry merged into ONE vertex-coloured toon mesh (+ lit
 | Playwright 1.66 needs chromium-1259 | `npx playwright install chromium` (user cache) |
 | Camera slid across the level after a teleport | followFactor hard-cut beyond 4 m (test first) |
 | phase2 e2e failed after Phase 5: auto quality went low mid-test in swiftshader and recompiled the lit materials | e2e specs pin the quality (e2e/pinQuality.ts); low path tested on its own |
+| Menu focus lost in jsdom after GSAP touched an element | GSAP re-attaches elements whose offsetParent is null (always in jsdom: no layout); src/test/setup.ts gives connected elements their parent as offsetParent |
+| Escape during the opening wipe was ignored (screen not swapped yet) | RecruiterMenu keeps the intended screen in a ref; test checked to fail without it |
+| Projects gallery did not scroll: the menu's implicit grid column grew to the gallery's width | grid-template-columns: minmax(0, 1fr); gallery scrolled with scrollTo (scrollIntoView also scrolled the fixed menu) |
+| phase2 e2e gait check intermittent under full-suite load | expect.poll on the gait instead of a fixed 800 ms wait |
 
 ## Later (noted 2026-12-15, NOT to do now)
 - A bike to ride around the district: get on/off with E, riding controls, adapted camera.

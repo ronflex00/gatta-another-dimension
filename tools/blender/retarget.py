@@ -234,6 +234,30 @@ def solve(rig, prepared, k, ground, shift, seam=False, foot_spread=0.0):
     return ik_pass(rig, frames)
 
 
+# Largest toe-out (rad) kept from the performer's stance; None keeps it as captured. A wider toe-out is
+# taken out by turning the leg about the hip-ankle line (knee follows, ankle stays) and the foot about Z.
+TOE_OUT_MAX = None
+
+
+def limit_toe_out(rig, glob, pos, sfx, ankle):
+    side = 1 if sfx == "L" else -1
+    yaw_hips = _yaw_of(glob["Hips"])
+    d = glob[f"Foot_{sfx}"] @ rig.rest_dir(f"Foot_{sfx}")
+    yaw = math.atan2(d[1], d[0])
+    rel = (yaw - yaw_hips + math.pi) % math.tau - math.pi
+    # +X is the character's left: a left foot turned toward +X (and a right one toward -X) toes out
+    out = rel * side
+    excess = out - TOE_OUT_MAX
+    if excess <= 0:
+        return
+    turn = -excess * side
+    hip = pos[f"UpperLeg_{sfx}"]
+    leg = axis_angle(ankle - hip, turn * 0.6)
+    glob[f"UpperLeg_{sfx}"] = leg @ glob[f"UpperLeg_{sfx}"]
+    glob[f"LowerLeg_{sfx}"] = leg @ glob[f"LowerLeg_{sfx}"]
+    glob[f"Foot_{sfx}"] = rot_z(turn) @ glob[f"Foot_{sfx}"]
+
+
 def ik_pass(rig, frames):
     """frames: [(glob, targets)] -> poses with the legs solved onto the ankle targets."""
     poses = []
@@ -254,6 +278,8 @@ def ik_pass(rig, frames):
             g_lo = from_to(g_lo @ lo_rest, ankle - knee) @ g_lo
             glob[f"UpperLeg_{sfx}"] = g_up
             glob[f"LowerLeg_{sfx}"] = g_lo
+            if TOE_OUT_MAX is not None:
+                limit_toe_out(rig, glob, pos, sfx, ankle)
         poses.append({"rot": rig.locals(glob), "Hips_loc": hips_loc, "glob": glob, "targets": t})
     return poses
 

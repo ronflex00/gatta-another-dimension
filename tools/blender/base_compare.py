@@ -46,11 +46,14 @@ def clear_scene():
     ba.GLASSES["temples"] = []
 
 
-def evaluated_copy(ob, name):
-    """World-space copy of a mesh with shape keys applied and no armature / mask deformation."""
+def evaluated_copy(ob, name, posed=False):
+    """World-space copy of a mesh with shape keys applied and no mask deformation; the armature
+    deformation is kept only when `posed` (a new rest pose baked from the posed rig)."""
     for md in ob.modifiers:
-        if md.type in {"ARMATURE", "MASK"}:
+        if md.type == "MASK" or (md.type == "ARMATURE" and not posed):
             md.show_viewport = False
+        elif md.type == "ARMATURE":
+            md.use_deform_preserve_volume = True  # dual quaternions: the baked shoulder keeps its volume
     dg = bpy.context.evaluated_depsgraph_get()
     me = bpy.data.meshes.new_from_object(ob.evaluated_get(dg), preserve_all_data_layers=True, depsgraph=dg)
     me.transform(ob.matrix_world)
@@ -121,8 +124,10 @@ def remap_weights(body, src_arm):
     return per_vertex
 
 
-def src_joints(arm):
-    """Source bone -> (head, tail) in world space."""
+def src_joints(arm, posed=False):
+    """Source bone -> (head, tail) in world space (rest pose, or the current pose when `posed`)."""
+    if posed:
+        return {b.name.lower(): (arm.matrix_world @ b.head, arm.matrix_world @ b.tail) for b in arm.pose.bones}
     return {b.name.lower(): (arm.matrix_world @ b.head_local, arm.matrix_world @ b.tail_local) for b in arm.data.bones}
 
 
@@ -179,7 +184,22 @@ def finger_frames(S):
 
 # ---------------------------------------------------------------------------- bases
 
-def load_mpfb():
+def lower_arms(rig, degrees):
+    """Poses the MPFB rig with the arms lowered from its A-pose (rotation about the shoulder, in the
+    plane of the arm and the vertical): baked as the new rest pose, the idle arms barely rotate, so the
+    linear-blend skinning keeps a round shoulder instead of a square ledge."""
+    bpy.context.view_layer.update()
+    for side in ("l", "r"):
+        pb = rig.pose.bones[f"upperarm_{side}"]
+        head = pb.head.copy()
+        d = (pb.tail - pb.head).normalized()
+        axis = d.cross(Vector((0, 0, -1))).normalized()
+        R = Matrix.Rotation(math.radians(degrees), 4, axis)
+        pb.matrix = Matrix.Translation(head) @ R @ Matrix.Translation(-head) @ pb.matrix
+        bpy.context.view_layer.update()
+
+
+def load_mpfb(arm_down=0.0):
     from bl_ext.user_default.mpfb.services.humanservice import HumanService
     from bl_ext.user_default.mpfb.services.targetservice import TargetService
     macros = TargetService.get_default_macro_info_dict()
@@ -188,8 +208,10 @@ def load_mpfb():
     macros["race"] = {"african": 1.0, "asian": 0.0, "caucasian": 0.0}
     human = HumanService.create_human(macro_detail_dict=macros)
     rig = HumanService.add_builtin_rig(human, "game_engine")
-    body = evaluated_copy(human, "Body")
-    S = src_joints(rig)
+    if arm_down:
+        lower_arms(rig, arm_down)
+    body = evaluated_copy(human, "Body", posed=bool(arm_down))
+    S = src_joints(rig, posed=bool(arm_down))
     # keep the body and the eyeball helpers, drop every other helper (teeth, tongue, tights, skirt...)
     names = {g.index: g.name for g in body.vertex_groups}
     eye_of = {}

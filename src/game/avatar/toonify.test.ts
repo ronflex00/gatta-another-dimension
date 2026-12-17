@@ -45,6 +45,17 @@ describe('toonify', () => {
     expect(eye.material).toBeInstanceOf(MeshToonMaterial)
   })
 
+  it('draws the fold lines and the placket as plain ink, without an outline that would thicken them', () => {
+    for (const name of ['toon_top_sleeve_fold', 'toon_top_wool_fold', 'toon_bottom_cargo_fold']) {
+      const root = new Group()
+      const line = meshWith(name)
+      root.add(line)
+      toonify(root)
+      expect(line.children, name).toHaveLength(0)
+      expect(line.material, name).toBeInstanceOf(MeshToonMaterial)
+    }
+  })
+
   it('leaves materials that are not toon_* untouched', () => {
     const root = new Group()
     const mesh = meshWith('glass')
@@ -110,6 +121,32 @@ describe('toonify', () => {
     expect(warm.rim).toBeLessThan(surfaceLook('toon_skin').rim) // a softer rim keeps the face legible
     expect(warm.spec).toBe(0)
     expect(warm.id).not.toBe(surfaceLook('toon_skin').id) // its own shader program
+  })
+
+  it('keeps the face readable against the light: camera fill, a light floor and its own hue in the shade', () => {
+    for (const name of ['toon_skin_warm', 'toon_skin', 'toon_face_lips', 'toon_face_iris']) {
+      const look = surfaceLook(name)
+      expect(look.fill, name).toBeGreaterThan(0)
+      expect(look.floor, name).toBeGreaterThanOrEqual(0.3)
+      expect(look.hueLock, name).toBeGreaterThanOrEqual(0.5)
+    }
+    // the clothes keep the scene's light as it is (backlit jacket = dark silhouette)
+    for (const name of ['toon_top_ink', 'toon_cream', 'toon_locks']) {
+      const look = surfaceLook(name)
+      expect(look.fill, name).toBe(0)
+      expect(look.floor, name).toBe(0)
+    }
+    const shaderOf = (name: string) => {
+      const root = new Group()
+      const mesh = meshWith(name)
+      root.add(mesh)
+      toonify(root)
+      const shader = { vertexShader: '#include <common>\n#include <begin_vertex>', fragmentShader: '#include <common>\n#include <opaque_fragment>', uniforms: {} }
+      ;(mesh.material as unknown as MeshToonMaterial).onBeforeCompile(shader as never, undefined as never)
+      return shader.fragmentShader
+    }
+    expect(shaderOf('toon_skin_warm')).toContain('faceFill')
+    expect(shaderOf('toon_cream')).not.toContain('faceFill')
   })
 
   it('patches the toon shader with the look (one program per look)', () => {

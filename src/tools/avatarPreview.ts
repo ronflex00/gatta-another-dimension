@@ -64,8 +64,10 @@ const VIEWS: Record<string, { yaw: number; target: number; dist: number }> = {
   faceside: { yaw: Math.PI / 2, target: 1.6, dist: 1.5 },
   neckback: { yaw: Math.PI, target: 1.4, dist: 1.3 },
   face34: { yaw: -Math.PI / 4, target: 1.6, dist: 1.4 },
+  faceclose: { yaw: 0.3, target: 1.62, dist: 0.75 },
   faceprofile: { yaw: -Math.PI / 2, target: 1.6, dist: 1.4 },
   hands: { yaw: 0.35, target: 0.95, dist: 1.6 },
+  feet: { yaw: 0.45, target: 0.2, dist: 1.7 },
 }
 
 const renderer = new WebGLRenderer({ antialias: true })
@@ -134,7 +136,7 @@ new GLTFLoader().setMeshoptDecoder(MeshoptDecoder).load(src, (gltf) => {
     // head height = crown (top of the skin) - chin (the Head bone sits at the jaw line)
     gltf.scene.updateMatrixWorld(true)
     const skin: Mesh[] = []
-    gltf.scene.traverse((o) => { if ((o as Mesh).isMesh && ((o as Mesh).material as { name: string }).name === 'toon_skin') skin.push(o as Mesh) })
+    gltf.scene.traverse((o) => { if ((o as Mesh).isMesh && ((o as Mesh).material as { name: string }).name.startsWith('toon_skin')) skin.push(o as Mesh) })
     const box = new Box3()
     for (const m of skin) box.union(new Box3().setFromObject(m, true))
     const chin = gltf.scene.getObjectByName('Head')!.getWorldPosition(new Vector3()).y

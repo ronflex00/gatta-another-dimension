@@ -26,6 +26,8 @@ export const GAIT: Record<Gait, GaitClip> = {
  */
 export const AVATAR = {
   url: '/models/gatta-avatar.glb',
+  /** Load order: the avatar (MPFB base), then the previous one kept as a fallback, then the procedural one. */
+  urls: ['/models/gatta-avatar.glb', '/models/gatta-avatar-legacy.glb'],
   clips: { Idle: 'Idle', Walk: 'Walk', Run: 'Run' } satisfies Record<Locomotion, string>,
   /** Speed thresholds (m/s) with hysteresis for the dominant state (debug, tests). */
   thresholds: {

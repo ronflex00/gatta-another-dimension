@@ -11,6 +11,7 @@ import { dampFactor } from '../player/movement'
 import { playerState } from '../player/playerState'
 import { eyeOpenness } from './blink'
 import { LEAN, LOOK, leanTarget, lookAngles, pickLookTarget } from './bodyMotion'
+import { firstLoadable } from './avatarSource'
 import { AVATAR, GAIT, type Locomotion } from './characterConfig'
 import { HAND_BONE, measureBallSocket } from './ballSocket'
 import { applyGlasses } from './glasses'
@@ -27,7 +28,7 @@ let pending: Promise<GLTF> | null = null
 
 /** Loads the avatar once (cached promise, shared by the preload and the player). */
 export function loadAvatar(): Promise<GLTF> {
-  pending ??= new GLTFLoader().setMeshoptDecoder(MeshoptDecoder).loadAsync(AVATAR.url)
+  pending ??= firstLoadable(AVATAR.urls, (url) => new GLTFLoader().setMeshoptDecoder(MeshoptDecoder).loadAsync(url))
   return pending
 }
 

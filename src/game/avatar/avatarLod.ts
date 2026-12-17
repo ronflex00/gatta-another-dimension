@@ -21,7 +21,11 @@ export function selectLod(distance: number, current: LodLevel): LodLevel {
  * Details too small to read from far away. The GLB holds one skinned mesh with a primitive per
  * material (build_avatar.py), so the parts are told apart by their material.
  */
-const FAR_HIDDEN = new Set(['toon_top_ink_fold', 'toon_bottom_jogger_fold', 'toon_top_ink_line', 'toon_shoe_lace'])
+const FAR_HIDDEN = new Set([
+  'toon_top_ink_fold', 'toon_bottom_jogger_fold', 'toon_top_ink_line', 'toon_shoe_lace',
+  // MPFB-based avatar (tools/blender/build_avatar_human.py): drawn folds, placket and snaps
+  'toon_top_sleeve_fold', 'toon_top_wool_fold', 'toon_bottom_cargo_fold', 'toon_acc_snap',
+])
 export const LOCKS_NEAR = 'toon_locks'
 export const LOCKS_FAR = 'toon_locks_far'
 

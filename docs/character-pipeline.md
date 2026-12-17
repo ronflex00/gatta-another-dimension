@@ -1,6 +1,72 @@
 # Pipeline personnage
 
-Avatar livré : variante **V2** (bomber noir, t-shirt graphique crème, jogger, sneakers chunky), choisie le 2026-12-14.
+## Avatar livré depuis la phase 6, étape 2 : base MPFB (MakeHuman)
+
+Le personnage est un jeune homme bâti sur la base MakeHuman (CC0), puis stylisé anime avec un cel-shading. Il porte :
+- un varsity noir à manches crème, avec des côtes et des rayures dorées, des pressions et un écusson ;
+- un cargo kaki ;
+- des sneakers crème à bande rouge ;
+- des locks et des lunettes.
+
+Il a été choisi le 2026-12-17 (base A).
+
+Le build est `tools/blender/build_avatar_human.py`. Il réutilise les fonctions de `build_avatar.py`, `base_compare.py` et `retarget.py`.
+
+### Créer le cache de la base (une seule fois par machine)
+
+1. Installer l'extension MPFB 2.0.18 et le pack « MakeHuman system assets » (CC0) dans un profil Blender dédié.
+2. Lancer :
+
+```bash
+BLENDER_USER_RESOURCES=<profil-mpfb> blender -b -P tools/blender/build_avatar_human.py -- --make-base
+# → ~/.cache/gatta-avatar/mpfb-base.blend + mpfb-base.json (articulations, sommets des lèvres)
+```
+
+Le cache est fait une fois pour toutes, avec les bras baissés de 26° (préservation du volume). Ensuite, `npm run assets:build` n'a besoin que de `blender -b --factory-startup` : MPFB n'est plus nécessaire.
+
+### Ce que fait le build (environ 15 s)
+
+1. **Tête et visage**
+   - La tête est agrandie de 8 % (`HEAD_SCALE`).
+   - Le style du visage vient de `--style 1|2|3` ; **le style 2 est retenu**.
+   - Les yeux sont agrandis, avec iris, reflets et paupière pour le clignement.
+   - Les sourcils et les cils sont dessinés sur la surface.
+   - Le nez et les lèvres de la base sont gardés.
+   - Les normales du visage sont lissées depuis le maillage pleine résolution, ce qui donne des ombres en 2 ou 3 tons.
+2. **Vêtements**
+   - Ils sont tirés de la surface du corps.
+   - La couture des manches suit l'isoligne des poids du bras.
+   - Les côtes (col, poignets, bas) sont des bandes lissées avec rayures.
+   - Les plis (coudes, taille, genoux, bas du cargo) sont des traits d'encre (`*_fold`), sans contour.
+   - Les sneakers sont construites autour du vrai pied et les pieds sont parallèles (`TOE_OUT_MAX` 6°).
+3. **Budget**
+   - Le corps caché sous les vêtements est supprimé.
+   - Deux passes de décimation pondérée : les mains d'abord, puis l'arrière de la tête et le cou ; le visage est presque intact.
+   - Le build échoue (`AVATAR_BUDGET_FAIL`) au-delà de **30 000 triangles ou 4 Mo**.
+   - LOD lointain : `toon_locks_far` et `FAR_HIDDEN`.
+4. **Animations**
+   - Retargeting des clips mocap (CMU) et des clips basket, mêmes noms.
+   - Les poses basket sont mises à l'échelle du nouveau corps ; le point de tir est 2,5 cm plus en avant, car la tête est plus grosse.
+   - Le lâcher du ballon reste à 0,4 s.
+   - `src/game/avatar/avatarClips.json` est réécrit par le build.
+5. **Secours**
+   - Le jeu charge `gatta-avatar.glb`, puis `gatta-avatar-legacy.glb` (l'ancien avatar, `npm run assets:build -- --legacy`), puis l'avatar procédural.
+   - Le secours n'utilise pas ses propres valeurs : il reprend les vitesses et le socket du ballon du nouvel avatar.
+
+### Éclairage du visage (`toonify.ts`)
+
+Une lumière three.js ne peut pas éclairer un seul objet. La peau et le visage reçoivent donc, dans le shader :
+- une **lumière de remplissage venue de la caméra** (`fill`) ;
+- un **plancher de lumière** (`floor`), pour le contre-jour des vitrines ;
+- un **verrou de teinte** (`hueLock`), pour que l'ombre reste brune sous les néons violets et rouges.
+
+Le rim de la peau est un peu plus fort. Les vêtements gardent la lumière de la scène. Le monde n'est pas modifié.
+
+Contrôle : `node tools/capture-face-light.mjs <dossier> [--before]` (5 endroits difficiles, serveur de dev lancé).
+
+## Ancien avatar (V2 procédural, gardé en secours)
+
+Avatar livré jusqu'à la phase 6, étape 1 : variante **V2** (bomber noir, t-shirt graphique crème, jogger, sneakers chunky), choisie le 2026-12-14.
 
 ## Régénérer
 

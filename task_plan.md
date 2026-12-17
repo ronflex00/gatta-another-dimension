@@ -4,7 +4,7 @@
 A desktop browser 3D portfolio. It is an original anime/cel-shaded urban district, explored in third person by a code-generated avatar of Gatta. It has a GATTA STREETBALL court with a "5 SHOTS CHALLENGE" mini-game, animated React overlays for the portfolio content, a recruiter mode and a mobile fallback page. It targets ~60 FPS.
 
 ## Next Step
-Phase 6.A (avatar motion + model, asked 2026-12-16): retarget the CMU clips downloaded to ~/.cache/gatta-mocap/cmu/ in tools/blender/mocap.py, then runtime blend tree, lock chains, model upgrade, menu poses, before/after video. STOP at the checkpoint for Gatta's review. No push.
+Phase 6.B step 2 (MPFB base finishing) is committed locally: STOP and wait for Gatta's validation. After a yes, step 3 begins: foot height, foot sliding (turns first), ground sinking within ±1 cm with an automatic test, then a before/after video. No push.
 
 ## Current Phase
 Phase 6 in progress (2026-12-16): 6.0 branding done, menu checkpoint done, waiting for review
@@ -126,6 +126,12 @@ Rendering plan: static geometry merged into ONE vertex-coloured toon mesh (+ lit
 - [ ] Before/after video + model renders, tests, measures, commit, STOP
 - **Status:** in_progress
 
+### Phase 6.B: new character base (asked 2026-12-17)
+- [x] Step 1: compare the MPFB2 and Quaternius bases (commit 8f109d1). Gatta chose A, MPFB2.
+- [x] Step 2: finish the MPFB base: face style 2, face lighting in the shader, clothes, sneakers, locks, budget 29.9k triangles, clips, legacy fallback, menu poses, captures, video
+- [ ] Step 3: foot height, sliding, ground sinking ±1 cm (auto test), interpolation, cycle sync, foot locking, before/after video
+- **Status:** in_progress
+
 ## Decisions Made
 | Decision | Rationale |
 |----------|-----------|
@@ -136,6 +142,8 @@ Rendering plan: static geometry merged into ONE vertex-coloured toon mesh (+ lit
 | Three-point shot worth 3 | Simple (a `pts` per spot); max score 11 |
 | Keyboard mapping by `KeyboardEvent.code` | ZQSD on AZERTY = WASD codes; one mapping covers both layouts plus arrows |
 | Avatar path A: Blender headless (bpy scripts in tools/blender/) | Blender 5.3.1 installed and smoke-tested 2026-12-14 |
+| Face style 2 out of 3 (2026-12-17) | Style 1 has 4-5 tone patches (too realistic); style 3 flattens the nose and the eyes fill the lenses; style 2 keeps nose/lips and 2-3 tones |
+| Face lighting in the shader (fill from the camera, floor, hue lock), world untouched | A three.js light cannot target one object; the brief forbids touching the world |
 
 ## Errors Encountered
 | Error | Resolution |

@@ -185,3 +185,20 @@
 | GLB size | ≤ 4 MB | 750 KB (near view 26.8 k triangles, far locks 2.8 k) | ✔ |
 | in-game sole drift per contact (2 runs after the fix) | small | ≤ 4.4 cm, most segments ≤ 2 cm (before the phase: up to 42 cm) | ✔ |
 | frame time while recording (RX 7600S, ANGLE Vulkan) | 60 fps | median 16.7 ms, p90 16.7 ms | ✔ |
+
+## Session: 2026-12-17 (Phase 6.B step 2 — MPFB base finishing)
+- Build `tools/blender/build_avatar_human.py` from the cached MPFB base; `npm run assets:build` now ships it, `--legacy` rebuilds the old one.
+- Face: 3 styles rendered, style 2 kept. Lighting: `fill`/`floor`/`hueLock` on skin and face looks in `toonify.ts`.
+- Clothes: varsity sleeve seam on the arm-weight iso-line, smoothed ribs, ink folds, sneakers with tongue, laces, red stripes and toe cap; feet parallel (toe-out ≤ 6°).
+- Budget: 29,952 triangles (body under the clothes deleted, weighted decimation), GLB 820 KB.
+- Fallback: `gatta-avatar.glb` → `gatta-avatar-legacy.glb` → procedural (`avatarSource.ts`, unit and e2e tests).
+- Captures in `docs/screenshots/phase-6/avatar-mpfb/` (views, styles, 5 lighting spots before/after, menu poses, `marche-course.mp4`).
+
+### Test Results (fresh run 2026-12-17)
+| Test | Expected | Actual | Status |
+|------|----------|--------|--------|
+| npx tsc -b | exit 0 | exit 0 | ✔ |
+| npx vitest run | all pass | 452/452, 53 files | ✔ |
+| npm run build | exit 0 | exit 0 | ✔ |
+| npx playwright test | all pass | 10/10 (fallback test updated: the old GLB now loads first; new test for the procedural fallback) | ✔ |
+| in-game foot slip (planted mean) | step 3 | straight lines better than before; turns worse (walk 0.31 vs 0.20, run 1.18 vs 1.03) | for step 3 |

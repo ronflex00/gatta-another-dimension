@@ -78,10 +78,23 @@ test('GLB avatar replaces the placeholder and blends idle → walk → run', asy
   expect(pageErrors).toEqual([])
 })
 
-test('falls back to the placeholder avatar when the GLB cannot load', async ({ page }) => {
+test('falls back to the previous avatar GLB when the new one cannot load', async ({ page }) => {
   const pageErrors: string[] = []
   page.on('pageerror', (e) => pageErrors.push(e.message))
+  const loaded: string[] = []
+  page.on('requestfinished', (r) => { if (r.url().includes('/models/gatta-avatar')) loaded.push(r.url()) })
   await page.route('**/models/gatta-avatar.glb', (r) => r.abort())
+  await enterWorld(page)
+  await page.waitForTimeout(1500)
+  expect(await avatar(page)).toMatchObject({ gltf: true, procedural: false })
+  expect(loaded.some((u) => u.endsWith('/models/gatta-avatar-legacy.glb'))).toBe(true)
+  expect(pageErrors).toEqual([])
+})
+
+test('falls back to the placeholder avatar when no GLB can load', async ({ page }) => {
+  const pageErrors: string[] = []
+  page.on('pageerror', (e) => pageErrors.push(e.message))
+  await page.route('**/models/gatta-avatar*.glb', (r) => r.abort())
   await enterWorld(page)
   await page.waitForTimeout(1500)
   expect(await avatar(page)).toMatchObject({ gltf: false, procedural: true })

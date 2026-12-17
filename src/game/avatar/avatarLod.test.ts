@@ -26,6 +26,15 @@ describe('avatar LOD', () => {
     expect(lodVisible('toon_bottom_jogger_fold', 'near')).toBe(true)
   })
 
+  it('drops the drawn folds, snaps and laces of the MPFB-based avatar far away', () => {
+    for (const name of ['toon_top_sleeve_fold', 'toon_top_wool_fold', 'toon_bottom_cargo_fold', 'toon_acc_snap', 'toon_shoe_lace']) {
+      expect(lodVisible(name, 'far'), name).toBe(false)
+      expect(lodVisible(name, 'near'), name).toBe(true)
+    }
+    expect(lodVisible('toon_varsity_wool', 'far')).toBe(true)
+    expect(lodVisible('toon_skin_warm', 'far')).toBe(true)
+  })
+
   it('leaves the parts it does not manage alone (glasses lenses, face)', () => {
     expect(lodManaged('toon_face_lens_sun')).toBe(false)
     expect(lodManaged('toon_face_lens_clear')).toBe(false)

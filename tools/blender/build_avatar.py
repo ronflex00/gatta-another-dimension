@@ -1558,6 +1558,7 @@ def contrapposto(r, tilt, yaw=0.0, twist=0.0):
 BALL_ALONG, BALL_OUT = 0.06, 0.145
 # Set point: right forearm upright in front of the face, wrist cocked so the palm (and ball) face up.
 AIM_WRIST_R = Vector((-0.17, -0.31, 1.646))
+SHOOT_EXT = Vector((-0.17, -0.22, 1.93))  # right wrist at the release, arm extended up toward the rim
 AIM_FLICK = -1.35
 AIM_CROUCH = 0.26
 POLE_R_SHOT = (-0.2, -1.0, -0.5)
@@ -1627,7 +1628,7 @@ def basket_pose(clip):
             r["Head"] = [track(u, [(0, -0.06), (0.2, -0.13), (rel, -0.12), (rel + 0.12, -0.17), (0.8, -0.09), (1, -0.08)]), 0, 0]
             contrapposto(r, 0.0, yaw=track(u, [(0, SHOT_YAW), (rel, SHOT_YAW * 0.4), (1, SHOT_YAW * 0.7)]),
                          twist=track(u, [(0, SHOT_TWIST), (0.25, SHOT_TWIST * 0.6), (rel + 0.05, SHOT_TWIST * 1.8), (1, SHOT_TWIST)]))
-            ext = Vector((-0.17, -0.22, 1.93))
+            ext = SHOOT_EXT
             wr = track(u, [(0, AIM_WRIST_R), (0.2, AIM_WRIST_R + Vector((0, 0.01, -0.13))), (rel, ext),
                            (0.75, ext + Vector((0, 0, -0.03))), (1, ext + Vector((0, 0.06, -0.2)))])
             flick = track(u, [(0, AIM_FLICK), (0.3, -1.25), (rel, -0.75), (0.52, 0.75), (1, 0.6)])

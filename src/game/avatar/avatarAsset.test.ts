@@ -12,7 +12,8 @@ import { AVATAR_CLIPS, HAND_BONE, measureBallSocket } from './ballSocket'
 
 /** Contract between the Blender generator and the runtime, checked on the shipped file. */
 let gltf: GLTF
-const file = resolve(process.cwd(), 'public', AVATAR.url.replace(/^\//, ''))
+// AVATAR_GLB=<path> checks a candidate build against the same contract before it is shipped
+const file = process.env.AVATAR_GLB ?? resolve(process.cwd(), 'public', AVATAR.url.replace(/^\//, ''))
 
 beforeAll(async () => {
   const buf = readFileSync(file)
@@ -138,6 +139,38 @@ describe('avatar GLB', () => {
     expect(heel.y).toBeGreaterThan(0)
     expect(heel.y).toBeLessThan(0.15)
     expect(toe.z).toBeGreaterThan(heel.z)
+  })
+
+  /** Worst toe-out (degrees, outward positive) of the two feet over a clip, from the Foot bones' heading. */
+  const toeOut = (clipName: string) => {
+    const clip = gltf.animations.find((c) => c.name === clipName)!
+    const mixer = new AnimationMixer(gltf.scene)
+    mixer.clipAction(clip).play()
+    let worst = -Infinity
+    const n = 60
+    for (let i = 0; i <= n; i++) {
+      mixer.setTime((clip.duration * i) / n)
+      gltf.scene.updateMatrixWorld(true)
+      const hips = gltf.scene.getObjectByName('Hips')!
+      const fwd = hips.localToWorld(new Vector3(0, 0, 1)).sub(hips.getWorldPosition(new Vector3()))
+      const hipsYaw = Math.atan2(fwd.x, fwd.z)
+      for (const [name, side] of [['Foot_L', 1], ['Foot_R', -1]] as const) {
+        const foot = gltf.scene.getObjectByName(name)!
+        const ankle = foot.getWorldPosition(new Vector3())
+        const toe = foot.localToWorld(new Vector3(0, 0.1, 0)).sub(ankle)
+        const yaw = Math.atan2(toe.x, toe.z) - hipsYaw
+        worst = Math.max(worst, (yaw * side * 180) / Math.PI)
+      }
+    }
+    mixer.stopAllAction()
+    mixer.uncacheRoot(gltf.scene)
+    return worst
+  }
+
+  it('keeps the feet nearly parallel (no duck feet) standing and walking', () => {
+    expect(toeOut('Idle'), 'Idle').toBeLessThanOrEqual(10)
+    expect(toeOut('BasketballIdle'), 'BasketballIdle').toBeLessThanOrEqual(12)
+    expect(toeOut('Walk'), 'Walk').toBeLessThanOrEqual(12)
   })
 
   it('keeps each planted foot still on the ground when the root moves at the declared gait speed (zero slip)', () => {

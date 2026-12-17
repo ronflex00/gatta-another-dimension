@@ -32,21 +32,34 @@ export interface SurfaceLook {
   specSize: number
   /** Thin rings along the locks (the texture of locs). */
   grooves: boolean
+  /**
+   * Face lighting, for the skin and the face only. A three.js light cannot light one object, so the
+   * shader adds a soft light from the camera: it follows the character.
+   * `fill`: strength of that light on the parts facing the camera.
+   * `floor`: the least light the face keeps, as a fraction of its own colour (backlit by the shop windows).
+   * `hueLock`: 0-1, how much the shade keeps the skin's own hue instead of the neons' or the ground's.
+   */
+  fill: number
+  floor: number
+  hueLock: number
 }
 
 const COOL: SurfaceLook['shadow'] = [0.4, 0.33, 0.6]
+/** No face lighting: the clothes and the hair take the scene's light as it is. */
+const SCENE_LIT = { fill: 0, floor: 0, hueLock: 0 } as const
+const FACE_LIT = { fill: 0.32, floor: 0.42, hueLock: 0.6 } as const
 const NEUTRAL: SurfaceLook['warm'] = [1, 1, 1]
 const LOOKS: Record<string, Omit<SurfaceLook, 'id'>> = {
-  skin: { shadow: [0.58, 0.22, 0.16], tint: 0.55, warm: [1.07, 1, 0.92], rim: 0.14, spec: 0, specSize: 0, grooves: false },
+  skin: { shadow: [0.58, 0.22, 0.16], tint: 0.55, warm: [1.07, 1, 0.92], rim: 0.14, spec: 0, specSize: 0, grooves: false, ...FACE_LIT },
   // Warm umber shadows with a hint of mauve: deep skin stays brown in the shade, never red or grey.
-  skinWarm: { shadow: [0.5, 0.36, 0.33], tint: 0.4, warm: [1.04, 1, 0.95], rim: 0.08, spec: 0, specSize: 0, grooves: false },
-  leather: { shadow: COOL, tint: 0.45, warm: NEUTRAL, rim: 0.08, spec: 0.07, specSize: 0.03, grooves: false },
-  cotton: { shadow: COOL, tint: 0.45, warm: NEUTRAL, rim: 0.1, spec: 0, specSize: 0, grooves: false },
-  rubber: { shadow: COOL, tint: 0.4, warm: NEUTRAL, rim: 0.08, spec: 0.04, specSize: 0.12, grooves: false },
-  metal: { shadow: [0.5, 0.38, 0.26], tint: 0.3, warm: NEUTRAL, rim: 0.2, spec: 0.65, specSize: 0.035, grooves: false },
-  plastic: { shadow: COOL, tint: 0.4, warm: NEUTRAL, rim: 0.12, spec: 0.3, specSize: 0.06, grooves: false },
-  hair: { shadow: [0.38, 0.2, 0.2], tint: 0.5, warm: NEUTRAL, rim: 0.04, spec: 0.05, specSize: 0.08, grooves: false },
-  face: { shadow: [0.58, 0.22, 0.16], tint: 0.4, warm: NEUTRAL, rim: 0, spec: 0, specSize: 0, grooves: false },
+  skinWarm: { shadow: [0.5, 0.36, 0.33], tint: 0.4, warm: [1.04, 1, 0.95], rim: 0.12, spec: 0, specSize: 0, grooves: false, ...FACE_LIT },
+  leather: { shadow: COOL, tint: 0.45, warm: NEUTRAL, rim: 0.08, spec: 0.07, specSize: 0.03, grooves: false, ...SCENE_LIT },
+  cotton: { shadow: COOL, tint: 0.45, warm: NEUTRAL, rim: 0.1, spec: 0, specSize: 0, grooves: false, ...SCENE_LIT },
+  rubber: { shadow: COOL, tint: 0.4, warm: NEUTRAL, rim: 0.08, spec: 0.04, specSize: 0.12, grooves: false, ...SCENE_LIT },
+  metal: { shadow: [0.5, 0.38, 0.26], tint: 0.3, warm: NEUTRAL, rim: 0.2, spec: 0.65, specSize: 0.035, grooves: false, ...SCENE_LIT },
+  plastic: { shadow: COOL, tint: 0.4, warm: NEUTRAL, rim: 0.12, spec: 0.3, specSize: 0.06, grooves: false, ...SCENE_LIT },
+  hair: { shadow: [0.38, 0.2, 0.2], tint: 0.5, warm: NEUTRAL, rim: 0.04, spec: 0.05, specSize: 0.08, grooves: false, ...SCENE_LIT },
+  face: { shadow: [0.58, 0.22, 0.16], tint: 0.4, warm: NEUTRAL, rim: 0, spec: 0, specSize: 0, grooves: false, ...FACE_LIT, fill: 0.16, floor: 0.35, hueLock: 0.5 },
 }
 
 /** The look of a toon_* material, from its name (build_avatar.py roles). */
@@ -90,6 +103,14 @@ uniform vec3 uShadowTint;
 ${look.grooves ? 'varying float vLockRing;' : ''}`)
       .replace('#include <opaque_fragment>', `{
   vec3 lumW = vec3(0.2126, 0.7152, 0.0722);
+  ${look.fill > 0 ? `{ // faceFill: the skin's own hue in the shade, a light floor, a soft light from the camera
+    float lum = dot(outgoingLight, lumW);
+    vec3 own = diffuseColor.rgb * (lum / max(dot(diffuseColor.rgb, lumW), 1e-3));
+    outgoingLight = mix(outgoingLight, own, ${look.hueLock.toFixed(3)});
+    outgoingLight = max(outgoingLight, diffuseColor.rgb * ${look.floor.toFixed(3)});
+    float toCam = clamp(dot(normal, normalize(vViewPosition)), 0.0, 1.0);
+    outgoingLight += diffuseColor.rgb * ${look.fill.toFixed(3)} * smoothstep(0.2, 0.9, toCam);
+  }` : ''}
   float l = dot(outgoingLight, lumW) / max(dot(diffuseColor.rgb, lumW), 1e-3);
   float lit = smoothstep(0.35, 0.9, l);
   vec3 tintN = uShadowTint / max(dot(uShadowTint, lumW), 1e-3);
@@ -110,6 +131,8 @@ ${look.grooves ? 'varying float vLockRing;' : ''}`)
 const TOON_PREFIX = 'toon_'
 /** Small, already-dark face details: an outline would only thicken them. */
 const NO_OUTLINE_PREFIX = 'toon_face_'
+/** Lines drawn on the clothes (folds, placket seam): an outline would only thicken them. */
+const DRAWN_LINE = /^toon_\w+_fold$/
 /** Clear glasses lenses (build_avatar.py): the only see-through avatar material. */
 const CLEAR_LENS = 'toon_face_lens_clear'
 
@@ -175,7 +198,7 @@ export function toonify(root: Object3D): void {
     const mats = Array.isArray(mesh.material) ? mesh.material : [mesh.material]
     const converted = mats.map(convert)
     mesh.material = Array.isArray(mesh.material) ? converted : (converted[0] as Material)
-    const outlined = mats.some((m) => m.name.startsWith(TOON_PREFIX) && !m.name.startsWith(NO_OUTLINE_PREFIX))
+    const outlined = mats.some((m) => m.name.startsWith(TOON_PREFIX) && !m.name.startsWith(NO_OUTLINE_PREFIX) && !DRAWN_LINE.test(m.name))
     if (!outlined || mesh.children.some((c) => c.name === OUTLINE_NAME)) continue
     const outlineMaterial = outlineFor(OUTLINE_SCALE[mats[0]!.name] ?? 1)
     let shell: Mesh

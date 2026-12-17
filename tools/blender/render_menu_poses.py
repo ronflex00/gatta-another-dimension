@@ -12,6 +12,7 @@ avatar; nothing third-party.
 import argparse
 import json
 import math
+import re
 import os
 import sys
 
@@ -161,8 +162,17 @@ def restyle(meshes):
             slot.material = cache[src.name]
         if 'lens' in ob.name.lower():
             continue
+        # like the game (toonify.ts): no outline on face details and drawn fold lines
+        bare = {i for i, slot in enumerate(ob.material_slots) if no_hull(slot.material)}
+        group = None
+        if bare:
+            group = ob.vertex_groups.new(name='ink_hull')
+            keep = {v for p in ob.data.polygons if p.material_index not in bare for v in p.vertices}
+            group.add(list(keep), 1.0, 'REPLACE')
         ob.data.materials.append(ink)
         mod = ob.modifiers.new('ink_hull', 'SOLIDIFY')
+        if group is not None:
+            mod.vertex_group = group.name
         mod.thickness = -0.008
         mod.use_flip_normals = True
         mod.use_rim = False
@@ -171,6 +181,11 @@ def restyle(meshes):
         while ob.modifiers[0].name == 'ink_hull' and len(ob.modifiers) > 1:
             bpy.context.view_layer.objects.active = ob
             bpy.ops.object.modifier_move_down(modifier='ink_hull')
+
+
+def no_hull(m):
+    name = (m.name if m else '').removeprefix('menu_')
+    return name.startswith('toon_face_') or re.fullmatch(r'toon_\w+_fold', name) is not None
 
 
 def add_ball(scene, pos):

@@ -100,6 +100,18 @@ describe('toonify', () => {
     expect(surfaceLook('toon_locks').grooves).toBe(true)
   })
 
+  it('gives the warm skin tinted shadows that are neither red nor grey', () => {
+    const warm = surfaceLook('toon_skin_warm')
+    const [r, g, b] = warm.shadow
+    expect(r).toBeGreaterThan(b) // warm side of the hue circle
+    expect(g / r).toBeGreaterThan(0.6) // not red: green stays close to red (umber, not vermilion)
+    expect(Math.max(r, g, b) / Math.min(r, g, b)).toBeLessThan(1.8) // low saturation...
+    expect(Math.max(r, g, b) - Math.min(r, g, b)).toBeGreaterThan(0.08) // ...but tinted, not grey
+    expect(warm.rim).toBeLessThan(surfaceLook('toon_skin').rim) // a softer rim keeps the face legible
+    expect(warm.spec).toBe(0)
+    expect(warm.id).not.toBe(surfaceLook('toon_skin').id) // its own shader program
+  })
+
   it('patches the toon shader with the look (one program per look)', () => {
     const root = new Group()
     const a = meshWith('toon_skin')

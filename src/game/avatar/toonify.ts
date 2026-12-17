@@ -38,6 +38,8 @@ const COOL: SurfaceLook['shadow'] = [0.4, 0.33, 0.6]
 const NEUTRAL: SurfaceLook['warm'] = [1, 1, 1]
 const LOOKS: Record<string, Omit<SurfaceLook, 'id'>> = {
   skin: { shadow: [0.58, 0.22, 0.16], tint: 0.55, warm: [1.07, 1, 0.92], rim: 0.14, spec: 0, specSize: 0, grooves: false },
+  // Warm umber shadows with a hint of mauve: deep skin stays brown in the shade, never red or grey.
+  skinWarm: { shadow: [0.5, 0.36, 0.33], tint: 0.4, warm: [1.04, 1, 0.95], rim: 0.08, spec: 0, specSize: 0, grooves: false },
   leather: { shadow: COOL, tint: 0.45, warm: NEUTRAL, rim: 0.08, spec: 0.07, specSize: 0.03, grooves: false },
   cotton: { shadow: COOL, tint: 0.45, warm: NEUTRAL, rim: 0.1, spec: 0, specSize: 0, grooves: false },
   rubber: { shadow: COOL, tint: 0.4, warm: NEUTRAL, rim: 0.08, spec: 0.04, specSize: 0.12, grooves: false },
@@ -52,6 +54,7 @@ export function surfaceLook(name: string): SurfaceLook {
   const role = name.replace(TOON_PREFIX, '')
   const kind =
     role === 'skin' ? 'skin'
+    : role === 'skin_warm' ? 'skinWarm'
     : role === 'metal' || role.startsWith('face_glasses') ? 'metal'
     : role === 'shoe_sole' ? 'rubber'
     : role.startsWith('acc_') ? 'plastic'

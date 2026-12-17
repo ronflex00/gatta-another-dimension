@@ -10,6 +10,7 @@ import { BasketDetector, DT, createBall, step, type Contact, type ContactKind, t
 import type { ShotsStep } from './fiveShots'
 import { avatarLink, requestClip, shotCamera, shotRuntime } from './runtime'
 import { SHOT, aimAssist, gaugeAt, launchVelocity, releasePoint, speedFactor, spotYaw, type Spot } from './shot'
+import { FRAME_ORDER } from '../frameOrder'
 import { useShots } from './useShots'
 
 /** Seconds the feedback stays before the next spot (longer after a basket: Celebrate plays). */
@@ -295,7 +296,7 @@ export function FiveShots() {
     }
 
     shotRuntime.trauma = Math.max(0, shotRuntime.trauma - dt * 1.6)
-  }, -1)
+  }, FRAME_ORDER.minigame)
 
   return null
 }

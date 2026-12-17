@@ -1522,10 +1522,17 @@ def track(u, keys):
     return conv(keys[-1][1])
 
 
+# Leg abduction already in the rest pose (rad) beyond this rig's, so `spread` keeps meaning the same
+# stance on another base; and the least knee bend of any stance (soft knees, never locked).
+REST_SPREAD = 0.0
+MIN_CROUCH = 0.0
+
+
 def stance(r, crouch, spread=0.12, lift=0.0, toe=0.0):
     """Knees bent by `crouch` (rad) with the feet kept flat and planted; lift raises the body (jump/heels)."""
+    crouch = max(crouch, MIN_CROUCH)
     for sfx, sx in (("L", 1), ("R", -1)):
-        r[f"UpperLeg_{sfx}"] = [-crouch, -spread * sx, 0]
+        r[f"UpperLeg_{sfx}"] = [-crouch, -(spread - REST_SPREAD) * sx, 0]
         r[f"LowerLeg_{sfx}"] = [crouch * 1.9, 0, 0]
         r[f"Foot_{sfx}"] = [-crouch * 0.9 + toe, 0, 0]
     r["Hips_loc"] = Vector()

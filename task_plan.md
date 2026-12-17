@@ -129,7 +129,7 @@ Rendering plan: static geometry merged into ONE vertex-coloured toon mesh (+ lit
 ### Phase 6.B: new character base (asked 2026-12-17)
 - [x] Step 1: compare the MPFB2 and Quaternius bases (commit 8f109d1). Gatta chose A, MPFB2.
 - [x] Step 2: finish the MPFB base: face style 2, face lighting in the shader, clothes, sneakers, locks, budget 29.9k triangles, clips, legacy fallback, menu poses, captures, video
-- [ ] Step 3: foot height, sliding, ground sinking ±1 cm (auto test), interpolation, cycle sync, foot locking, before/after video
+- [x] Step 3 (widened to legs and feet, asked 2026-12-17): track width and knees from the hips, flat feet, idle stance, wider cargo, 29 cm sneakers with a thick white sole, foot locking (soles, heading, steps that land), lean without sinking, frame order, ±1 cm ground tests, 8 menu poses, before/after video, foot curves
 - **Status:** in_progress
 
 ## Decisions Made

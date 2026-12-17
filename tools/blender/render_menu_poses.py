@@ -42,7 +42,7 @@ POSES = {
     'journey': ('Walk', 0.02, 35, None),  # heel strike: the widest stride reads best in silhouette
     'education': ('BasketballIdle', 0.5, -24, None),
     'projects': ('Shoot', 0.42, 14, 'release'),
-    'experience': ('Run', 0.18, 40, None),
+    'experience': ('Run', 0.36, 40, None),  # the widest stride of the run, front foot landing
     'skills': ('Dribble', 0.12, 25, 'dribble'),
     'hobbies': ('Celebrate', 0.72, 12, None),  # fist up, arm extended (not the mid-raise right angle)
     'contact': ('Walk', 0.62, -28, None),  # a step toward the viewer

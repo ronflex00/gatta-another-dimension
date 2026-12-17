@@ -16,6 +16,7 @@ Output poses use build_avatar.py's convention: per bone the rotation relative to
 expressed in armature axes (3x3), and 'Hips_loc' (translation of the Hips head, armature axes).
 """
 import math
+import os
 import numpy as np
 
 import mocap
@@ -197,6 +198,7 @@ def prepare(sk, frames, rig, heading=None, arm_spread=0.0):
                 glob[o] = axis_angle(fwd, -arm_spread * sx) @ glob[o]
         land = {
             "hipmid": H @ (0.5 * (fr["lfemur"][2] + fr["rfemur"][2])),
+            "hip_L": H @ fr["lfemur"][2], "hip_R": H @ fr["rfemur"][2],
             "ankle_L": H @ fr["ltibia"][1], "ankle_R": H @ fr["rtibia"][1],
             "toe_L": H @ fr["ltoes"][2], "toe_R": H @ fr["rtoes"][2],
             "root": H @ fr["root"][1],
@@ -205,22 +207,67 @@ def prepare(sk, frames, rig, heading=None, arm_spread=0.0):
     return out
 
 
-def solve(rig, prepared, k, ground, shift, seam=False, foot_spread=0.0):
+# Feet track (None = as captured). Each ankle's sideways offset is taken from the performer's own hip
+# joint, scaled by `gain`, and put back under OUR hip joint; an ankle never comes closer than `min_half`
+# (m) to the pelvis midline. The performer walks on a narrow track: on wider hips that reads as a
+# catwalk with the knees falling in.
+TRACK = None
+# Knee bent toward where the foot points (knee over the toes, no valgus) instead of the performer's knee.
+KNEE_OVER_TOES = False
+# remove the performer's foot roll (inversion / eversion about the foot's long axis): a rigid sneaker
+# tilted on its edge digs its sole into the floor; heading and pitch are kept
+LEVEL_FEET = False
+# points along the bottom of the sneaker sole relative to the ankle in the rest pose (armature space,
+# floor at z = 0), set by the build: with them no planted or swinging sole point goes under the floor
+SOLE_POINTS = None
+RAMP_S = 0.1  # s, swing clearance ramp after toe-off (with SOLE_POINTS)
+# Idle stance (None = as captured): ankle centres `half` (m) from the midline, the left foot `stagger`
+# (m) ahead, toes out by `toe` (rad), the pelvis `shift` (m) over the left leg, knees flexed so that
+# the hip-ankle distance stays under `reach` x leg length.
+IDLE_STANCE = None
+
+
+def _track(rig, t, centre):
+    """Feet under our hips (TRACK): t holds hipmid, hip_L/R and ankle_L/R (scaled, armature axes).
+    `centre`: the pelvis's mean sideways position over the clip; the feet keep their lines while the
+    pelvis sways over them, so the minimum distance is measured from it."""
+    half = abs(rig.head["UpperLeg_L"][0] - rig.head["Hips"][0])
+    mid = t["hipmid"]
+    for sfx, side in (("L", 1), ("R", -1)):
+        perf = t[f"hip_{sfx}"]
+        perf_half = max(abs(perf[0] - mid[0]), 1e-3)
+        ours = mid[0] + (perf[0] - mid[0]) * half / perf_half
+        x = ours + TRACK["gain"] * (t[f"ankle_{sfx}"][0] - perf[0])
+        if side * (x - centre) < TRACK["min_half"]:
+            x = centre + side * TRACK["min_half"]
+        t[f"ankle_{sfx}"][0] = x
+
+
+def solve(rig, prepared, k, ground, shift, seam=False, foot_spread=0.0, stance=None):
     """IK pass. shift(i) -> horizontal offset (3,) removed from frame i (in-place clips).
     seam: the take is one loop cycle whose last frame should equal the first one; the error is
-    spread linearly over the cycle (rotations and IK targets) before the legs are solved."""
+    spread linearly over the cycle (rotations and IK targets) before the legs are solved.
+    stance: IDLE_STANCE-like dict, feet set on a fixed stance (still clips)."""
     n = len(prepared)
 
     def scale(p, s):
         return np.array([k * p[0], k * p[1], rig.ankle_z + k * (p[2] - ground)]) - s
     frames = []
+    names = ("hipmid", "ankle_L", "ankle_R") + (("hip_L", "hip_R") if TRACK else ())
+    scaled = [{name: scale(land[name], shift(i)) for name in names} for i, (_, land) in enumerate(prepared)]
+    centre = float(np.mean([t["hipmid"][0] for t in scaled]))
     for i, (glob, land) in enumerate(prepared):
-        s = shift(i)
-        t = {name: scale(land[name], s) for name in ("hipmid", "ankle_L", "ankle_R")}
-        # our sneakers are wider than the performer's shoes: widen the track so they never cross
-        t["ankle_L"][0] += foot_spread
-        t["ankle_R"][0] -= foot_spread
+        t = scaled[i]
+        if TRACK:
+            _track(rig, t, centre)
+            del t["hip_L"], t["hip_R"]
+        else:
+            # our sneakers are wider than the performer's shoes: widen the track so they never cross
+            t["ankle_L"][0] += foot_spread
+            t["ankle_R"][0] -= foot_spread
         frames.append((dict(glob), t))
+    if stance:
+        _set_stance(rig, frames, stance)
     if seam and n > 2:
         g0, t0 = frames[0]
         g1, t1 = frames[-1]
@@ -237,6 +284,35 @@ def solve(rig, prepared, k, ground, shift, seam=False, foot_spread=0.0):
 # Largest toe-out (rad) kept from the performer's stance; None keeps it as captured. A wider toe-out is
 # taken out by turning the leg about the hip-ankle line (knee follows, ankle stays) and the foot about Z.
 TOE_OUT_MAX = None
+TOE_IN_MAX = 0.05  # rad, with KNEE_OVER_TOES: a pigeon-toed foot would pull the knee inward
+
+
+def clamp_foot_yaw(rig, glob, sfx):
+    """Turns the foot alone about Z so its toe-out is at most TOE_OUT_MAX (toe-in at most TOE_IN_MAX);
+    with KNEE_OVER_TOES the knee then follows the foot through the IK pole. Measured against the clip's
+    forward (-Y), not the pelvis: the pelvis yaws through each stride, and a clamp that followed it would
+    turn a planted (locked) foot about its ankle and slide the ball of the foot sideways."""
+    side = 1 if sfx == "L" else -1
+    d = glob[f"Foot_{sfx}"] @ rig.rest_dir(f"Foot_{sfx}")
+    rel = (math.atan2(d[1], d[0]) + math.pi / 2 + math.pi) % math.tau - math.pi
+    out = rel * side
+    turn = (TOE_OUT_MAX - out) if out > TOE_OUT_MAX else (-TOE_IN_MAX - out) if out < -TOE_IN_MAX else 0.0
+    if turn:
+        glob[f"Foot_{sfx}"] = rot_z(turn * side) @ glob[f"Foot_{sfx}"]
+
+
+def level_foot(rig, glob, sfx):
+    """Turns the foot about its own long axis until its side-to-side axis is horizontal (no roll)."""
+    g = glob[f"Foot_{sfx}"]
+    f = unit(g @ rig.rest_dir(f"Foot_{sfx}"))
+    want = np.cross(np.array([0.0, 0.0, 1.0]), f)
+    if np.linalg.norm(want) < 1e-6:
+        return  # foot pointing straight down: roll is undefined
+    want = unit(want)
+    lat = g @ np.array([1.0, 0.0, 0.0])
+    lat = unit(lat - f * lat.dot(f))
+    ang = math.atan2(np.cross(lat, want).dot(f), lat.dot(want))
+    glob[f"Foot_{sfx}"] = axis_angle(f, ang) @ g
 
 
 def limit_toe_out(rig, glob, pos, sfx, ankle):
@@ -258,6 +334,52 @@ def limit_toe_out(rig, glob, pos, sfx, ankle):
     glob[f"Foot_{sfx}"] = rot_z(turn) @ glob[f"Foot_{sfx}"]
 
 
+def _set_stance(rig, frames, st):
+    """Fixed feet for a still clip: hip-width apart, one a little ahead, toes slightly out, the pelvis
+    over the support leg and lowered until both knees are soft. The upper body keeps the performer's sway."""
+    mid = np.mean([t["hipmid"] for _, t in frames], axis=0)
+    feet_y = np.mean([0.5 * (t["ankle_L"][1] + t["ankle_R"][1]) for _, t in frames])
+    # the feet stay put while the pelvis sways: their heading follows the clip's mean pelvis heading
+    yaw_h = math.atan2(*reversed(np.mean([[math.cos(_yaw_of(g["Hips"])), math.sin(_yaw_of(g["Hips"]))] for g, _ in frames], axis=0)))
+    for glob, t in frames:
+        for sfx, side, ahead in (("L", 1, 0.5), ("R", -1, -0.5)):
+            t[f"ankle_{sfx}"] = np.array([mid[0] + side * st["half"], feet_y - ahead * st["stagger"], rig.ankle_z])
+            # +X is the character's left: a left toe turned toward +X is turned out
+            want = yaw_h + side * st["toe"]
+            glob[f"Foot_{sfx}"] = rot_z(want + math.pi / 2)  # flat on the floor: the rest pose, turned
+        # half the performer's pelvis twist too: planted feet under a swivelling pelvis read as duck feet
+        dy = (_yaw_of(glob["Hips"]) - yaw_h + math.pi) % math.tau - math.pi
+        glob["Hips"] = rot_z(-0.5 * dy) @ glob["Hips"]
+        t["feet_set"] = True  # ik_pass keeps these headings (its toe clamp is relative to the clip's forward)
+        hm = t["hipmid"].copy()
+        hm[0] = mid[0] + st["shift"] + (hm[0] - mid[0]) * 0.5  # weight on the left leg, half the performer's sway
+        half = abs(rig.head["UpperLeg_L"][0] - rig.head["Hips"][0])
+        drop = 0.0
+        for sfx, side in (("L", 1), ("R", -1)):
+            hip = hm + np.array([side * half, 0.0, rig.head["UpperLeg_L"][2] - rig.head["Hips"][2]])
+            d = t[f"ankle_{sfx}"] - hip
+            lim = st["reach"] * rig.leg
+            if np.linalg.norm(d) > lim:
+                horiz = d[0] ** 2 + d[1] ** 2
+                drop = max(drop, -d[2] - math.sqrt(max(lim ** 2 - horiz, 0.0)))
+        hm[2] -= drop
+        t["hipmid"] = hm
+
+
+def _knee_pole(rig, glob, hip, ankle, sfx):
+    """A point the knee bends toward: in front of the hip-ankle line, along the clip's forward turned by
+    the foot's toe-out (at most 0.3 rad). A foot pointing down or back (run swing) gives no toe-out."""
+    p = np.array([0.0, -1.0, 0.0])  # the clip's forward (in-place clips face -Y), not the pelvis: it turns ~10 deg in a run
+    f = glob[f"Foot_{sfx}"] @ rig.rest_dir(f"Foot_{sfx}")
+    f = np.array([f[0], f[1], 0.0])
+    ang = 0.0
+    if np.linalg.norm(f) > 0.3 and f.dot(p) > 0:
+        ang = math.atan2(p[0] * f[1] - p[1] * f[0], p.dot(f))
+        side = 1 if sfx == "L" else -1
+        ang = side * max(0.0, min(0.3, ang * side))  # toe-out only: the knee never goes in
+    return 0.5 * (hip + ankle) + rot_z(ang) @ p * 0.4
+
+
 def ik_pass(rig, frames):
     """frames: [(glob, targets)] -> poses with the legs solved onto the ankle targets."""
     poses = []
@@ -267,7 +389,12 @@ def ik_pass(rig, frames):
         pos, G = rig.fk(glob, hips_loc)
         for sfx in ("L", "R"):
             hip = pos[f"UpperLeg_{sfx}"]
-            knee, ankle = two_bone_ik(hip, pos[f"LowerLeg_{sfx}"], t[f"ankle_{sfx}"], rig.thigh, rig.shin)
+            if KNEE_OVER_TOES and TOE_OUT_MAX is not None and not t.get("feet_set"):
+                clamp_foot_yaw(rig, glob, sfx)
+            if LEVEL_FEET:
+                level_foot(rig, glob, sfx)
+            pole = _knee_pole(rig, glob, hip, t[f"ankle_{sfx}"], sfx) if KNEE_OVER_TOES else pos[f"LowerLeg_{sfx}"]
+            knee, ankle = two_bone_ik(hip, pole, t[f"ankle_{sfx}"], rig.thigh, rig.shin)
             up_rest = rig.head[f"LowerLeg_{sfx}"] - rig.head[f"UpperLeg_{sfx}"]
             lo_rest = rig.head[f"Foot_{sfx}"] - rig.head[f"LowerLeg_{sfx}"]
             # keep each bone's twist: turn the FK global onto the IK direction
@@ -278,7 +405,7 @@ def ik_pass(rig, frames):
             g_lo = from_to(g_lo @ lo_rest, ankle - knee) @ g_lo
             glob[f"UpperLeg_{sfx}"] = g_up
             glob[f"LowerLeg_{sfx}"] = g_lo
-            if TOE_OUT_MAX is not None:
+            if TOE_OUT_MAX is not None and not KNEE_OVER_TOES:
                 limit_toe_out(rig, glob, pos, sfx, ankle)
         poses.append({"rot": rig.locals(glob), "Hips_loc": hips_loc, "glob": glob, "targets": t})
     return poses
@@ -316,8 +443,21 @@ def plant_feet(rig, poses, step, fps=30, contact_eps=0.012, max_slide=0.6, clear
         for k, _ in offs:
             v = np.array([np.linalg.norm((world[k][(i + 1) % n] + (step * n if i == n - 1 else 0) - world[k][i - 1]
                                           - (0 if i > 0 else -step * n))[:2]) * fps / 2 for i in range(n)])
-            down[k] = (local[k][:, 2] < floor + contact_eps) & (v < max_slide)
+            # each sole point's own floor, robust to a few swing frames where it dips lower (a toe-down swing)
+            fl = np.percentile(local[k][:, 2], 10) if SOLE_POINTS is not None else floor
+            down[k] = (local[k][:, 2] < fl + contact_eps) & (v < max_slide)
         holder = [("heel" if down["heel"][i] else "ball" if down["ball"][i] else None) for i in range(n)]
+        # frames since the last contact (around the loop): the swing clearance grows from 0 at toe-off, so
+        # the foot leaves the floor without a jump (and a walk keeps its double support); the approach keeps
+        # the full clearance, a foot skimming the floor before it lands would read as a slide
+        dist = [n] * n
+        for j in range(2 * n):
+            i = j % n
+            dist[i] = 0 if holder[i] else min(dist[i], dist[(i - 1) % n] + 1)
+        # only a walk (each foot down more than half the cycle: double support); a run's foot leaves at once
+        ramp = max(1, round(fps * RAMP_S)) if sum(1 for h in holder if h) > n / 2 else 0
+        if os.environ.get("AVATAR_DEBUG"):
+            print("PLANT", sfx, n, "".join("h" if h == "heel" else "b" if h else "." for h in holder))
         start = next((i for i in range(n) if holder[i] is None), None)
         if start is None:
             start = n - 1  # down for the whole loop (an idle): one stance from frame 0
@@ -349,10 +489,16 @@ def plant_feet(rig, poses, step, fps=30, contact_eps=0.012, max_slide=0.6, clear
                 corr[i] = anchor - G[i] @ off - step * u - ank[i]
                 w[i] = 1.0
             else:
-                # swing: never brush the floor
-                low = min((ank[i] + G[i] @ off)[2] for _, off in offs)
-                if low < sole_z + clearance:
-                    corr[i] = np.array([0.0, 0.0, sole_z + clearance - low])
+                # swing: never brush the floor (with the sneaker's real sole when the build gives it)
+                if SOLE_POINTS is not None:
+                    low = min((ank[i] + G[i] @ q)[2] for q in SOLE_POINTS)
+                    floor_z = 0.0
+                else:
+                    low = min((ank[i] + G[i] @ off)[2] for _, off in offs)
+                    floor_z = sole_z
+                lift = clearance * min(1.0, max(0, dist[i] - 1) / ramp) if SOLE_POINTS is not None and ramp else clearance
+                if low < floor_z + lift:
+                    corr[i] = np.array([0.0, 0.0, floor_z + lift - low])
                     w[i] = -1.0  # marks a lift, kept as is by the blending below
         ws = np.where(w != 0, 1.0, 0.0)
         for i in range(n):
@@ -364,6 +510,11 @@ def plant_feet(rig, poses, step, fps=30, contact_eps=0.012, max_slide=0.6, clear
         for i in range(n):
             targets[i][f"ankle_{sfx}"] = ank[i] + corr[i] * ws[i]
             globs[i][f"Foot_{sfx}"] = G[i]
+            if SOLE_POINTS is not None:
+                # a rigid sneaker rolling onto its toe: lift it until no sole point is under the floor
+                low = min((targets[i][f"ankle_{sfx}"] + G[i] @ q)[2] for q in SOLE_POINTS)
+                if low < 0.0:
+                    targets[i][f"ankle_{sfx}"] = targets[i][f"ankle_{sfx}"] + np.array([0.0, 0.0, -low])
     frames = [(globs[i], targets[i]) for i in range(n)]
     frames.append(frames[0])
     return frames
@@ -488,7 +639,7 @@ def build_still(sk, frames, rig, a, b, fps=30, arm_spread=0.0, foot_spread=0.0):
     feet = [0.5 * (p[1]["ankle_L"] + p[1]["ankle_R"]) for p in prep]
     c = np.mean(feet, axis=0)
     base = np.array([k * c[0], k * c[1], 0.0])
-    poses = solve(rig, prep, k, ground, lambda i: base, seam=True, foot_spread=foot_spread)
+    poses = solve(rig, prep, k, ground, lambda i: base, seam=True, foot_spread=foot_spread, stance=IDLE_STANCE)
     # feet on the floor and still while they bear weight (a still clip: no travel)
     poses = ik_pass(rig, plant_feet(rig, poses, np.zeros(3), fps=fps, contact_eps=0.02, max_slide=0.3))
     info = {"range120": [int(a), int(b)], "frames": n_out, "duration": n_out / fps, "speed": 0.0, "k": k, "ground": ground}

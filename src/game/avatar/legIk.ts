@@ -59,3 +59,27 @@ export function solveLeg(hip: Object3D, knee: Object3D, ankle: Object3D, target:
   ankle.quaternion.copy(qp.invert().multiply(footQ))
   ankle.updateWorldMatrix(false, true)
 }
+
+/** Largest drop of the hips the feet pass may ask for (m): beyond it the leg stays short of its target. */
+export const PELVIS_DROP_MAX = 0.08
+/** Fraction of the full leg length the IK aims for after a drop: a leg never locks straight. */
+const REACH = 0.98
+
+/**
+ * How far to lower the hips (along `up`, world) so that every leg reaches its ankle target: for each
+ * [hip, target], the hip moves down until the target is at REACH x `leg` from it. 0 when all reach.
+ */
+export function pelvisDrop(legs: readonly (readonly [Vector3, Vector3])[], leg: number, up: Vector3): number {
+  const L = leg * REACH
+  let drop = 0
+  for (const [hip, target] of legs) {
+    const d = dir.subVectors(target, hip)
+    const v = d.dot(up) // negative: the target is below the hip
+    const h2 = d.lengthSq() - v * v
+    if (h2 + v * v <= L * L) continue
+    // |d + drop·up| = L  →  v + drop = -sqrt(L² - h²)
+    const need = h2 >= L * L ? PELVIS_DROP_MAX : -v - Math.sqrt(L * L - h2)
+    drop = Math.max(drop, need)
+  }
+  return Math.min(drop, PELVIS_DROP_MAX)
+}

@@ -1,6 +1,6 @@
 import { Object3D, Quaternion, Vector3 } from 'three'
 import { describe, expect, it } from 'vitest'
-import { solveLeg } from './legIk'
+import { PELVIS_DROP_MAX, pelvisDrop, solveLeg } from './legIk'
 
 /** hip → knee → ankle chain, bent forward at the knee, like a leg in mid stance */
 function leg() {
@@ -51,5 +51,28 @@ describe('solveLeg (two-bone IK)', () => {
     expect(reach).toBeGreaterThan(0.81)
     expect(reach).toBeLessThanOrEqual(0.82 + 1e-6)
     expect(Number.isFinite(wp(ankle).x)).toBe(true)
+  })
+})
+
+describe('pelvisDrop', () => {
+  const up = new Vector3(0, 1, 0)
+  it('is zero when both ankle targets are within reach', () => {
+    expect(pelvisDrop([[new Vector3(0.1, 0.9, 0), new Vector3(0.1, 0.15, 0.2)]], 0.82, up)).toBe(0)
+  })
+
+  it('lowers the hips just enough for a planted foot left far behind (a start from idle under a forward lean)', () => {
+    const hip = new Vector3(0.1, 0.9, 0)
+    const target = new Vector3(0.1, 0.12, -0.35) // 0.85 m from the hip: out of a 0.82 m leg's reach
+    const d = pelvisDrop([[hip, target]], 0.82, up)
+    expect(d).toBeGreaterThan(0)
+    expect(hip.clone().addScaledVector(up, -d).distanceTo(target)).toBeCloseTo(0.82 * 0.98, 3)
+  })
+
+  it('takes the leg that needs the most, and never more than the cap', () => {
+    const hips: [Vector3, Vector3][] = [
+      [new Vector3(0.1, 0.9, 0), new Vector3(0.1, 0.1, -0.3)],
+      [new Vector3(-0.1, 0.9, 0), new Vector3(-0.1, 0.1, 0.6)],
+    ]
+    expect(pelvisDrop(hips, 0.82, up)).toBeCloseTo(PELVIS_DROP_MAX, 6)
   })
 })

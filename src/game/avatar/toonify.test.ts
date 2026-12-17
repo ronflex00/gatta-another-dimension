@@ -149,6 +149,24 @@ describe('toonify', () => {
     expect(shaderOf('toon_cream')).not.toContain('faceFill')
   })
 
+  it('keeps the sneakers white under the district light: their own hue in the shade, no camera fill', () => {
+    for (const name of ['toon_shoe_upper', 'toon_shoe_sole', 'toon_shoe_tongue', 'toon_shoe_lace']) {
+      const look = surfaceLook(name)
+      expect(look.hueLock, name).toBeGreaterThanOrEqual(0.7)
+      expect(look.fill, name).toBe(0)
+      // grey-violet shade, not pink: blue at least as strong as red
+      expect(look.shadow[2], name).toBeGreaterThanOrEqual(look.shadow[0])
+    }
+    const root = new Group()
+    const mesh = meshWith('toon_shoe_upper')
+    root.add(mesh)
+    toonify(root)
+    const shader = { vertexShader: '#include <common>\n#include <begin_vertex>', fragmentShader: '#include <common>\n#include <opaque_fragment>', uniforms: {} }
+    ;(mesh.material as unknown as MeshToonMaterial).onBeforeCompile(shader as never, undefined as never)
+    expect(shader.fragmentShader).toContain('hueLock')
+    expect(shader.fragmentShader).not.toContain('faceFill')
+  })
+
   it('patches the toon shader with the look (one program per look)', () => {
     const root = new Group()
     const a = meshWith('toon_skin')

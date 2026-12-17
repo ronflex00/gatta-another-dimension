@@ -15,6 +15,7 @@ import { Player } from './player/Player'
 import { playerState } from './player/playerState'
 import { Atmosphere } from './world/Atmosphere'
 import { City } from './world/City'
+import { FRAME_ORDER } from './frameOrder'
 import { zones } from './world/district'
 
 // Start streaming the avatar as soon as the 3D chunk arrives (the intro is still on screen).
@@ -49,7 +50,7 @@ function Scene() {
     <>
       <Atmosphere />
       <Suspense fallback={null}>
-        <Physics timeStep={1 / 60} interpolate updatePriority={-50}>
+        <Physics timeStep={1 / 60} interpolate updatePriority={FRAME_ORDER.physics}>
           <City />
           <Player zones={zones} />
           <FiveShots />

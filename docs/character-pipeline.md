@@ -109,6 +109,64 @@ Rotations des clips : ordre Euler `YXZ`, d'abord baisser le bras depuis la A-pos
 
 Pourquoi `AvatarSlot` plutôt que Suspense et `useLoader` : R3F 9 remonte même les erreurs **attrapées** par un boundary via `reportError`. Un 404 produirait une erreur globale alors que le fallback fonctionne.
 
+## Jambes et pieds (phase 6.B, étape 3)
+
+### Retargeting (`tools/blender/retarget.py`, réglé dans `build_avatar_human.py`)
+
+- `TRACK` (`gain 0.4`, `min_half 0.095`) : la largeur de voie du mocap est ramenée sur les hanches de MPFB. En marche comme en course, une cheville ne s'approche jamais à moins de 6 cm de la ligne médiane.
+- `KNEE_OVER_TOES` : le pôle du genou suit la pointe du pied, ce qui évite le valgus. `TOE_IN_MAX` limite les pieds rentrants.
+- `clamp_foot_yaw` mesure l'ouverture des pieds par rapport à l'avant du clip (-Y) et non au bassin. Le bassin pivote pendant la marche, et le mesurer contre lui faisait tourner les pieds posés.
+- `LEVEL_FEET` annule le roulis du pied hérité du mocap : une sneaker rigide ne bascule plus sur sa tranche.
+- `IDLE_STANCE` :
+  - pieds écartés à la largeur des hanches (demi-écart 12 cm) ;
+  - pointes ouvertes de 7° ;
+  - léger décalage avant-arrière (5 cm) ;
+  - poids reporté de 2 cm sur une jambe ;
+  - genoux un peu fléchis (`reach 0.985`).
+  Le balancement en lacet du bassin est divisé par deux.
+- `SOLE_POINTS` : la ligne basse de la vraie semelle (stations du `sneaker_from_foot`) remplace la cheville comme référence du sol.
+  - Chaque point a son propre plancher de contact (10e centile de sa hauteur).
+  - Aucun point ne passe sous z=0.
+  - Le dégagement en phase aérienne se mesure sur tout le profil.
+  - Une rampe de 0,1 s suit le décollement, en marche seulement.
+- `HEEL` / `BALL` : le verrouillage du pied dans les clips s'appuie sur le talon et l'avant du plat de la semelle.
+
+### Runtime (`src/game/avatar/`)
+
+| Fichier | Rôle |
+|---|---|
+| `soleProbes.ts` | Mesure, dans la pose de repos, le talon et le pivot de poussée de chaque semelle (matériau `toon_shoe_sole`). Le verrouillage du pied s'appuie sur ces points, pas sur des constantes. |
+| `footLock.ts` | Machine à états pure. Le point de semelle le plus bas reste où il s'est posé. Voir le détail sous ce tableau. |
+| `legIk.ts` | IK à deux os qui garde l'orientation du pied. `pelvisDrop` abaisse le bassin (8 cm au plus) plutôt que de tendre la jambe au-delà de 98 % de sa longueur. |
+| `leanFeet.ts` | L'inclinaison du corps (accélération, virage) se fait autour de la racine. Les pieds sont ramenés à leur pose non inclinée, et l'IK les relie aux hanches inclinées : la semelle ne s'enfonce plus dans le sol. |
+| `frameOrder.ts` | Ordre des `useFrame` : physique, puis joueur (orientation), puis avatar, puis mini-jeu. Si le joueur tournait après l'avatar, les pieds posés pivotaient d'une image de retard dans les demi-tours (jusqu'à 10 cm). |
+
+Détail de `footLock.ts` :
+
+- **Passage talon → pointe** : il ne se fait qu'au-delà de 3 mm d'écart, pour éviter qu'une semelle à plat ne bascule à chaque image.
+- **Cap tenu** : le pied posé garde son cap pendant que le corps tourne. Au-delà de 0,6 rad, il fait un pas.
+- **Pas levé** : le pied décolle, voyage jusqu'à 65 % du pas, se verrouille à l'endroit atteint, puis redescend droit (`stepTravel` / `stepDown`).
+- **Ancrage** : un nouvel appui garde la semelle là où elle était dessinée à l'image précédente (`catchUp`, 3 cm). Au-delà, il s'ancre là où il touche.
+- **Remontée** : une semelle mélangée sous le sol est remontée dessus.
+
+### Vitesse de marche
+
+`tools/measure-gait.mjs` cherche la vitesse à laquelle les vraies semelles restent immobiles au sol :
+
+- Walk : déclarée 2,18 m/s, mesurée 2,17 m/s (dérive 0,5 cm) ;
+- Run : déclarée 4,54 m/s, mesurée 4,54 m/s (dérive 0,9 cm).
+
+Les 1,96 m/s relevés plus tôt venaient d'une heuristique sur la cheville, pas des semelles.
+
+### Courbes et vidéo
+
+- `RAW=<fichier.json> node tools/record-avatar-motion.mjs <label> <url> <dossier>` enregistre le parcours (profil, 3/4, dos, virages, tir) et vide les échantillons de chaque image.
+- `python3 tools/plot-feet.py avant.json apres.json out.png` en tire :
+  - la hauteur de semelle ;
+  - le glissement au sol ;
+  - l'enfoncement ;
+  - l'écart latéral entre les pieds.
+
 ## Vérifications
 
 - `avatarAsset.test.ts` vérifie le fichier livré :
@@ -116,5 +174,13 @@ Pourquoi `AvatarSlot` plutôt que Suspense et `useLoader` : R3F 9 remonte même 
   - ≤ 20k triangles, ≤ 6k pour les locks ;
   - attributs des locks présents, pieds au sol, face +Z ;
   - vitesses naturelles à ±10 % de la mesure. Contrôle : une valeur fausse fait bien échouer le test.
+- `avatarAsset.test.ts`, jambes et pieds :
+  - sur un cycle de Walk et de Run : écart entre les chevilles ≥ 0,75 × la largeur des hanches, cheville à ≥ 6 cm de la ligne médiane, genou au plus 2 cm à l'intérieur de la ligne hanche-cheville ;
+  - Idle : écart de 0,9 à 1,4 × les hanches, décalage avant-arrière ≤ 8 cm, ouverture des pointes ≤ 10° ;
+  - semelles à ±1 cm du sol : jamais enfoncées, jamais en l'air à l'arrêt ;
+  - glissement d'un pied posé < 2 cm ;
+  - talon et pivot trouvés sur le sol.
+  Sur le GLB de l'étape 2, ces tests échouaient.
+- `footLock.test.ts` (17), `legIk.test.ts`, `leanFeet.test.ts`, `frameOrder.test.ts` : la logique runtime des pieds.
 - `e2e/phase2.spec.ts` : passage Idle → Walk → Run → Idle en jeu, captures, et fallback quand le GLB est bloqué.
 - Previews : `avatar-preview.html?clip=Walk&t=0.25&view=sheet`, `&blink=0.03`, `?variant=v1` ; `node tools/render-avatar-poses.mjs <dossier> /models/gatta-avatar.glb "Walk:0.25,Run:0.5" sheet`.

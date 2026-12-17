@@ -55,7 +55,9 @@ const LOOKS: Record<string, Omit<SurfaceLook, 'id'>> = {
   skinWarm: { shadow: [0.5, 0.36, 0.33], tint: 0.4, warm: [1.04, 1, 0.95], rim: 0.12, spec: 0, specSize: 0, grooves: false, ...FACE_LIT },
   leather: { shadow: COOL, tint: 0.45, warm: NEUTRAL, rim: 0.08, spec: 0.07, specSize: 0.03, grooves: false, ...SCENE_LIT },
   cotton: { shadow: COOL, tint: 0.45, warm: NEUTRAL, rim: 0.1, spec: 0, specSize: 0, grooves: false, ...SCENE_LIT },
-  rubber: { shadow: COOL, tint: 0.4, warm: NEUTRAL, rim: 0.08, spec: 0.04, specSize: 0.12, grooves: false, ...SCENE_LIT },
+  // Sneakers: white stays white under the violet sky and the pink ground bounce (grey-violet shade).
+  rubber: { shadow: COOL, tint: 0.4, warm: NEUTRAL, rim: 0.08, spec: 0.04, specSize: 0.12, grooves: false, ...SCENE_LIT, hueLock: 0.8 },
+  sneaker: { shadow: [0.42, 0.42, 0.5], tint: 0.35, warm: NEUTRAL, rim: 0.1, spec: 0, specSize: 0, grooves: false, ...SCENE_LIT, hueLock: 0.8 },
   metal: { shadow: [0.5, 0.38, 0.26], tint: 0.3, warm: NEUTRAL, rim: 0.2, spec: 0.65, specSize: 0.035, grooves: false, ...SCENE_LIT },
   plastic: { shadow: COOL, tint: 0.4, warm: NEUTRAL, rim: 0.12, spec: 0.3, specSize: 0.06, grooves: false, ...SCENE_LIT },
   hair: { shadow: [0.38, 0.2, 0.2], tint: 0.5, warm: NEUTRAL, rim: 0.04, spec: 0.05, specSize: 0.08, grooves: false, ...SCENE_LIT },
@@ -70,6 +72,7 @@ export function surfaceLook(name: string): SurfaceLook {
     : role === 'skin_warm' ? 'skinWarm'
     : role === 'metal' || role.startsWith('face_glasses') ? 'metal'
     : role === 'shoe_sole' ? 'rubber'
+    : role === 'shoe_upper' || role === 'shoe_tongue' || role === 'shoe_lace' ? 'sneaker'
     : role.startsWith('acc_') ? 'plastic'
     : role === 'locks' || role === 'scalp' ? 'hair'
     : role.startsWith('face_') ? 'face'
@@ -103,11 +106,13 @@ uniform vec3 uShadowTint;
 ${look.grooves ? 'varying float vLockRing;' : ''}`)
       .replace('#include <opaque_fragment>', `{
   vec3 lumW = vec3(0.2126, 0.7152, 0.0722);
-  ${look.fill > 0 ? `{ // faceFill: the skin's own hue in the shade, a light floor, a soft light from the camera
+  ${look.hueLock > 0 ? `{ // hueLock: the surface's own hue in the shade (skin stays brown, white stays white)
     float lum = dot(outgoingLight, lumW);
     vec3 own = diffuseColor.rgb * (lum / max(dot(diffuseColor.rgb, lumW), 1e-3));
     outgoingLight = mix(outgoingLight, own, ${look.hueLock.toFixed(3)});
-    outgoingLight = max(outgoingLight, diffuseColor.rgb * ${look.floor.toFixed(3)});
+  }` : ''}
+  ${look.floor > 0 ? `outgoingLight = max(outgoingLight, diffuseColor.rgb * ${look.floor.toFixed(3)});` : ''}
+  ${look.fill > 0 ? `{ // faceFill: a soft light from the camera
     float toCam = clamp(dot(normal, normalize(vViewPosition)), 0.0, 1.0);
     outgoingLight += diffuseColor.rgb * ${look.fill.toFixed(3)} * smoothstep(0.2, 0.9, toCam);
   }` : ''}

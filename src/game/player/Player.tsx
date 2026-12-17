@@ -11,6 +11,7 @@ import { orbit } from '../camera/orbit'
 import { intentFromCodes, pressedKeys, type MoveIntent } from '../input/keymap'
 import { nearestZone, type Zone } from '../interaction/zones'
 import { GRAVITY, TURN_RATE, approachVelocity, dampAngle, desiredVelocity, facingYaw } from './movement'
+import { FRAME_ORDER } from '../frameOrder'
 import { SPAWN, playerState } from './playerState'
 
 const IDLE: MoveIntent = { forward: 0, right: 0, run: false }
@@ -88,7 +89,8 @@ export function Player({ zones }: { zones: readonly Zone[] }) {
     playerState.speed = Math.hypot(m.x, m.z) / dt
   })
 
-  // Render rate: read the interpolated transform, face the motion, detect nearby zones.
+  // Render rate: read the interpolated transform, face the motion, detect nearby zones (before the avatar
+  // poses, which holds planted feet against this heading).
   useFrame((_, dt) => {
     const v = visual.current
     if (!v) return
@@ -99,7 +101,7 @@ export function Player({ zones }: { zones: readonly Zone[] }) {
     v.rotation.y = facing.current
     useGameStore.getState().setNearby(nearestZone(playerState.position.x, playerState.position.z, zones))
     playerState.poi = pointOfInterest(playerState.position.x, playerState.position.z, zones)
-  })
+  }, FRAME_ORDER.player)
 
   return (
     <RigidBody ref={body} type="kinematicPosition" colliders={false} position={SPAWN} enabledRotations={[false, false, false]}>

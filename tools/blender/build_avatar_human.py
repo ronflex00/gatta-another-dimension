@@ -33,8 +33,14 @@ if HERE not in sys.path:
 import base_compare as bc  # noqa: E402
 import build_avatar as ba  # noqa: E402
 import retarget  # noqa: E402
+import numpy as np  # noqa: E402
 
-retarget.TOE_OUT_MAX = math.radians(6)  # Gatta stands with his feet nearly parallel
+retarget.TOE_OUT_MAX = math.radians(7)  # Gatta stands with his feet nearly parallel
+# feet under our hips (the performers walk on a narrow track), knees over the toes, a relaxed idle stance
+retarget.TRACK = {"gain": 0.4, "min_half": 0.095}
+retarget.KNEE_OVER_TOES = True
+retarget.LEVEL_FEET = True
+retarget.IDLE_STANCE = {"half": 0.12, "stagger": 0.05, "toe": math.radians(7), "shift": 0.02, "reach": 0.985}
 
 CACHE_DIR = os.path.expanduser("~/.cache/gatta-avatar")
 BASE_BLEND = os.path.join(CACHE_DIR, "mpfb-base.blend")
@@ -63,7 +69,9 @@ CARGO = "#3E4036"
 CARGO_FOLD = "#2A2C24"
 CARGO_LIP = "#363830"
 SNAP = "#C9C3B9"  # one step off METAL: the glasses frame and the snaps stay separate materials
-SHOE_STRIPE = "#EE3E43"  # one step off the chest patch so the two materials stay separate
+SHOE_STRIPE = "#EE3E43"
+# Streetwear sneaker for a 1.80 m young man: about 28.5 cm long (EU 44-45), a chunky 3.4 cm sole.
+SNEAKER = {"length": 0.29, "sole": 0.034, "pad": 0.012, "toe_h": 0.074}  # one step off the chest patch so the two materials stay separate
 
 
 # ---------------------------------------------------------------------------- base cache
@@ -582,6 +590,89 @@ def fold_lines(J, jacket, cargo, ankle, hem_z):
     return made
 
 
+# Cargo volume: least distance (m) from the leg axis, by position along it (0 hip, 1 knee, 2 ankle).
+CARGO_RADIUS = ((0.15, 0.096), (0.6, 0.092), (1.0, 0.085), (1.5, 0.082), (2.0, 0.079))
+CARGO_EASE = 0.012  # m of ease over the skin wherever the leg is already thicker than the profile
+CARGO_DROP = 0.025  # m the hem comes down over the sneaker
+INSEAM = 0.01  # m: the two legs stay apart at the crotch
+
+
+def leg_axis(J, s):
+    return [J[f"UpperLeg_{s}"][0], J[f"LowerLeg_{s}"][0], J[f"Foot_{s}"][0]]
+
+
+def axis_point(pts, p):
+    """Nearest point of the hip-knee-ankle polyline to p, and its parameter (0 hip, 1 knee, 2 ankle)."""
+    best = None
+    for k in range(2):
+        a, b = pts[k], pts[k + 1]
+        d = b - a
+        t = max(0.0, min(1.0, (p - a).dot(d) / d.length_squared))
+        c = a + d * t
+        dist = (p - c).length
+        if best is None or dist < best[0]:
+            best = (dist, c, k + t)
+    return best[1], best[2]
+
+
+def profile(u):
+    pts = CARGO_RADIUS
+    if u <= pts[0][0]:
+        return pts[0][1]
+    for (u0, r0), (u1, r1) in zip(pts, pts[1:]):
+        if u <= u1:
+            return r0 + (r1 - r0) * (u - u0) / (u1 - u0)
+    return pts[-1][1]
+
+
+def amplify_cargo(ob, J, ankle):
+    """A loose streetwear cargo instead of a second skin: every leg vertex is pushed out from the leg
+    axis to at least the CARGO_RADIUS profile (straight, wide leg), the hem comes down over the sneaker,
+    the waist under the jacket stays as it was, and the legs never cross the midline."""
+    axes = {s: leg_axis(J, s) for s in ("L", "R")}
+    knee_z = {s: J[f"LowerLeg_{s}"][0].z for s in ("L", "R")}
+    for v in ob.data.vertices:
+        s = "L" if v.co.x >= 0 else "R"
+        side = 1 if s == "L" else -1
+        c, u = axis_point(axes[s], v.co)
+        w = max(0.0, min(1.0, (u - 0.05) / 0.25))
+        w = w * w * (3 - 2 * w)  # the waist and the seat keep the body's shape
+        r = v.co - c
+        if r.length < 1e-6 or w == 0:
+            continue
+        want = max(r.length + CARGO_EASE, profile(u))
+        p = c + r.normalized() * (r.length + (want - r.length) * w)
+        if side * p.x < INSEAM:
+            p.x = side * INSEAM
+        # lengthen the lower leg so the hem falls on the sneaker
+        if p.z < knee_z[s]:
+            top, bot = knee_z[s], ankle[s].z + 0.03
+            f = (top - (bot - CARGO_DROP)) / (top - bot)
+            p.z = top - (top - p.z) * f
+        v.co = p
+
+
+def smooth_leg_weights(ob, J):
+    """The cargo bends at the knee over a wide, even band: weights from the position along the leg instead
+    of the skin's own (thin, uneven at the knee), so the loose cloth neither pinches nor twists there."""
+    groups = {g.name: g for g in ob.vertex_groups}
+    axes = {s: leg_axis(J, s) for s in ("L", "R")}
+    for v in ob.data.vertices:
+        s = "L" if v.co.x >= 0 else "R"
+        up, lo = groups.get(f"UpperLeg_{s}"), groups.get(f"LowerLeg_{s}")
+        if up is None or lo is None:
+            continue
+        have = {ob.vertex_groups[g.group].name: g.weight for g in v.groups}
+        leg = have.get(f"UpperLeg_{s}", 0.0) + have.get(f"LowerLeg_{s}", 0.0)
+        if leg < 1e-4:
+            continue
+        _, u = axis_point(axes[s], v.co)
+        t = max(0.0, min(1.0, (u - 0.82) / 0.36))
+        t = t * t * (3 - 2 * t)
+        up.add([v.index], leg * (1 - t), "REPLACE")
+        lo.add([v.index], leg * t, "REPLACE")
+
+
 def dress(body, weights, J, style):
     """Varsity jacket and cargo pants grown from the body surface with straight openings and knit ribs,
     sneakers lofted around the feet. Returns (garments, (object, weight source) pairs, hidden body ids)."""
@@ -657,6 +748,7 @@ def dress(body, weights, J, style):
 
     jk = bc.shell(body, "Top_Varsity", jacket, jacket_offset, jacket_mat, smooth=5)
     cg = bc.shell(body, "Bottom_Cargo", cargo, cargo_offset, lambda c, ids: ("bottom_cargo", CARGO), smooth=6)
+    amplify_cargo(cg, J, ankle)
     round_shoulders(jk, J)
 
     # straight openings where the ribs begin
@@ -674,7 +766,7 @@ def dress(body, weights, J, style):
         d = (b - a).normalized()
         p = a.lerp(b, cuff_t(s)) - d * RIB_W["cuff"]
         cut(jk, p, d, lambda f, dom, s=s: all(dom[v].startswith(("LowerArm_" + s, "Hand_" + s)) for v in f.verts))
-        cut(cg, Vector((0, 0, ankle[s].z + 0.045)), Vector((0, 0, -1)),
+        cut(cg, Vector((0, 0, ankle[s].z + 0.045 - CARGO_DROP)), Vector((0, 0, -1)),
             lambda f, dom, s=s: all(dom[v] in (f"LowerLeg_{s}", f"Foot_{s}") for v in f.verts))
 
     decimate(jk, 0.5)
@@ -689,13 +781,13 @@ def dress(body, weights, J, style):
         c = sum(ring, Vector()) / len(ring)
         if c.z > chest_mid and abs(c.x) < 0.05:
             ob = rib_band("Top_RibCollar", ring, (head_head - neck_head).normalized(), RIB_W["collar"], body_bvh, 0.006,
-                          [(0.009, 0.015)], rib_m, stripe_m, n=48)
+                          [(0.009, 0.015)], rib_m, stripe_m, n=40)
         elif abs(c.x) > 0.2:
             s = "L" if c.x > 0 else "R"
             d = (J[f"Hand_{s}"][0] - J[f"LowerArm_{s}"][0]).normalized()
-            ob = rib_band(f"Top_RibCuff_{s}", ring, d, RIB_W["cuff"], body_bvh, 0.011, [(0.014, 0.024)], rib_m, stripe_m, n=32)
+            ob = rib_band(f"Top_RibCuff_{s}", ring, d, RIB_W["cuff"], body_bvh, 0.011, [(0.014, 0.024)], rib_m, stripe_m, n=24)
         elif abs(c.x) < 0.05 and abs(c.z - hem_z - RIB_W["hem"]) < 0.03:
-            ob = rib_band("Top_RibHem", ring, Vector((0, 0, -1)), RIB_W["hem"], body_bvh, 0.021, [(0.016, 0.027)], rib_m, stripe_m, n=64)
+            ob = rib_band("Top_RibHem", ring, Vector((0, 0, -1)), RIB_W["hem"], body_bvh, 0.021, [(0.016, 0.027)], rib_m, stripe_m, n=56)
         else:
             print(f"RIB_SKIPPED loop centre {tuple(round(x, 3) for x in c)} ({len(ring)} vertices)")
             continue
@@ -708,11 +800,23 @@ def dress(body, weights, J, style):
             ob = rib_band(f"Bottom_Lip_{s}", ring, Vector((0, 0, -1)), 0.012, body_bvh, 0.03, [], lip_m, lip_m, n=36, bulge=0.001)
             extra.append((ob, cg))
 
-    upper_m, sole_m, accent_m = ba.mat("shoe_upper", ba.CREAM), ba.mat("shoe_sole", "#EDE6D8"), ba.mat("shoe_accent", ba.INK)
+    upper_m, sole_m, accent_m = ba.mat("shoe_upper", "#F4F1EA"), ba.mat("shoe_sole", "#EDE6D8"), ba.mat("shoe_accent", ba.INK)
     shoe_fit = {}
     for s, sign in (("L", 1), ("R", -1)):
         feet = [V[i] for i in shoes if side_of(i) == s]
-        shoe_fit[s] = bc.sneaker_from_foot(s, sign, feet, ankle[s], upper_m, sole_m, accent_m)
+        shoe_fit[s] = bc.sneaker_from_foot(s, sign, feet, ankle[s], upper_m, sole_m, accent_m, **SNEAKER)
+        if s == "L":  # the sole's bottom line, ankle-relative, for the retarget's floor constraint
+            _, ys, _, _ = shoe_fit[s]
+            nst = len(ys)
+            spring = lambda k: 0.012 * max(0.0, (k - (nst - 4)) / 3) ** 2
+            retarget.SOLE_POINTS = [np.array([0.0, y - ankle[s].y, spring(k) - ankle[s].z]) for k, y in enumerate(ys)]
+            # the foot lock holds the sole where it really touches: its heel, then the front end of the flat
+            # bottom, the pivot of a rigid sneaker at push-off (the toe beyond is sprung up)
+            flat = [p for k, p in enumerate(retarget.SOLE_POINTS) if spring(k) == 0.0]
+            retarget.HEEL, retarget.BALL = flat[0], flat[-1]
+        if os.environ.get("AVATAR_DEBUG"):
+            _, ys, widths, _ = shoe_fit[s]
+            print("SHOE", s, json.dumps({"length": round(ys[0] - ys[-1], 3), "width": round(2 * max(widths), 3)}))
     extra += details(J, jk, cg, shoe_fit, ankle, neck_z, hem_z)
     extra += fold_lines(J, jk, cg, ankle, hem_z)
     hidden = bc.erode(body, jacket | cargo, 2) | shoes
@@ -822,7 +926,7 @@ def under_scalp(body, M):
 
 
 BODY_TRIANGLES = 8800
-HAND_TRIANGLES = 3400  # both hands: enough for five separate fingers
+HAND_TRIANGLES = 3200  # both hands: enough for five separate fingers
 
 
 def lighten_body(body, bones, eyes):
@@ -882,6 +986,8 @@ def build_scalp(res=(40, 26)):
 
 
 AIM_FORWARD = 0.025
+STANCE_HALF = 0.165  # basketball stance: ankle centres 33 cm apart (hips 22.6 cm)
+MIN_CROUCH = 0.09  # rad
 
 
 def scale_basket_poses(J):
@@ -895,6 +1001,13 @@ def scale_basket_poses(J):
     ba.AIM_WRIST_R = scale(ba.AIM_WRIST_R) + Vector((0, -AIM_FORWARD, 0))
     ba.SHOOT_EXT = scale(ba.SHOOT_EXT)
     ba.DRIB_WRIST = scale(ba.DRIB_WRIST)
+    # the MPFB rest pose stands with the legs apart: the basketball stances measure from it, so take
+    # that abduction out (ankle centres STANCE_HALF from the midline at spread 0.12), and soften the knees
+    hip, ankle = J["UpperLeg_L"][0], J["Foot_L"][0]
+    rest_abd = math.atan2(abs(ankle.x) - abs(hip.x), hip.z - ankle.z)
+    want = math.asin((STANCE_HALF - abs(hip.x)) / (hip.z - ankle.z))
+    ba.REST_SPREAD = rest_abd + 0.12 - want
+    ba.MIN_CROUCH = MIN_CROUCH
     return {"kz": round(kz, 3), "kx": round(kx, 3)}
 
 
@@ -1001,6 +1114,7 @@ def main():
     weight_src = {o.name: src for o, src in extra}
     for o in [o for o in bpy.context.scene.objects if o.type == "MESH" and o.modifiers]:
         ba.bake(o)  # same name: weight_src stays valid
+    smooth_leg_weights(bpy.data.objects["Bottom_Cargo"], table)
     counts = {o.name: sum(len(p.vertices) - 2 for p in o.data.polygons) for o in bpy.context.scene.objects if o.type == "MESH"}
     arm = ba.build_armature()
     own = {"Body", "Top_Varsity", "Bottom_Cargo"}
@@ -1028,6 +1142,10 @@ def main():
             body.vertex_groups.remove(g)
 
     ba.load_mocap(args.mocap)
+    if os.environ.get("AVATAR_DEBUG") and "Walk" in ba.MOCAP:
+        for clip in ("Walk", "Run"):
+            rows = [(p["targets"]["hipmid"][0], p["targets"]["ankle_L"][0], p["targets"]["ankle_R"][0]) for p in ba.MOCAP[clip][0]]
+            print("TRACK", clip, json.dumps([[round(v, 3) for v in r] for r in rows[::4]]))
     ba.make_actions(arm)
     if args.clips_json:
         ba.basket_sockets(args.clips_json)

@@ -1,4 +1,4 @@
-// Films the avatar on a fixed course (idle, start, walk, stop, run, turns, side and 3/4 views)
+// Films the avatar on a fixed course (idle, start, walk, stop, run, turns; side, 3/4 and back views)
 // and measures foot sliding. Same course before and after a change, for side-by-side videos.
 //   node tools/record-avatar-motion.mjs <label> [baseUrl] [outDir]
 // Output: <outDir>/<label>.webm, <label>-metrics.json, and a few stills <label>-*.png.
@@ -27,12 +27,19 @@ await page.evaluate(() => {
   const find = (n) => g.scene.getObjectByName(n)
   const bones = { fl: find('Foot_L'), fr: find('Foot_R'), hips: find('Hips'), head: find('Head') }
   const v = (o) => { const p = o.getWorldPosition(o.position.clone()); return [+p.x.toFixed(4), +p.y.toFixed(4), +p.z.toFixed(4)] }
-  // Sole probes (heel and ball of the foot), defined in the bind pose like the slip test of
-  // avatarAsset.test.ts: heel 5 cm behind / 9.2 cm under the ankle, ball 11 cm ahead / 8.8 cm under.
+  // Sole probes: the runtime's (scene.userData.soleProbes), or for an older build heel 5 cm behind /
+  // 9.2 cm under the ankle and ball 11 cm ahead / 8.8 cm under, from the bind pose.
   let skinned = null
   g.scene.getObjectByName('GattaAvatar').traverse((o) => { if (!skinned && o.isSkinnedMesh) skinned = o })
   const probes = {}
-  for (const [key, bone] of [['l', bones.fl], ['r', bones.fr]]) {
+  // the runtime's own probes when the avatar exposes them (heel and push-off pivot of the real sole)
+  let own = null
+  g.scene.getObjectByName('GattaAvatar').traverse((o) => { own ??= o.userData.soleProbes ?? null })
+  if (own) {
+    probes.l = own[0].map((a) => bones.fl.position.clone().fromArray(a))
+    probes.r = own[1].map((a) => bones.fr.position.clone().fromArray(a))
+  }
+  for (const [key, bone] of own ? [] : [['l', bones.fl], ['r', bones.fr]]) {
     const i = skinned.skeleton.bones.indexOf(bone)
     const inv = skinned.skeleton.boneInverses[i]
     const rest = inv.clone().invert()
@@ -48,7 +55,8 @@ await page.evaluate(() => {
   window.__segment = 'setup'
   const tick = (t) => {
     window.__samples.push({ t, seg: window.__segment, fl: v(bones.fl), fr: v(bones.fr), sl: sole(bones.fl, 'l'), sr: sole(bones.fr, 'r'), root: v(g.scene.getObjectByName('GattaAvatar')), hips: v(bones.hips), head: v(bones.head),
-      speed: g.playerState.speed, clip: g.scene.getObjectByName('GattaAvatar').userData.locomotion })
+      speed: g.playerState.speed, clip: g.scene.getObjectByName('GattaAvatar').userData.locomotion,
+      lock: g.scene.getObjectByName('GattaAvatar').userData.footLock?.map((x) => x && { ...x }) })
     requestAnimationFrame(tick)
   }
   requestAnimationFrame(tick)
@@ -94,6 +102,18 @@ await teleport(0, -17, THREE_Q, 0.15, 4.6)
 await wait(600, 'pause')
 await hold(['ShiftLeft', 'KeyS', 'KeyD'], 2000, 'run-3q')
 await wait(1200, 'stop-run-3q')
+
+// Back view: camera behind, the avatar walks then runs away down the main street (-Z), where a
+// narrow track or knees falling in show the most.
+await teleport(0, -17, 0, 0.12, 4.2)
+await wait(1400, 'idle-back')
+await still('idle-back')
+await hold(['KeyW'], 2600, 'walk-back')
+await wait(1200, 'stop-walk-back')
+await teleport(0, -17, 0, 0.12, 4.6)
+await wait(600, 'pause')
+await hold(['ShiftLeft', 'KeyW'], 2200, 'run-back')
+await wait(1200, 'stop-run-back')
 
 // Turns on the west street (long along X): walk, 90° and 180° turns, then a running U-turn.
 await teleport(-22, 0, 0, 0.35, 5.5)
@@ -203,8 +223,11 @@ for (const [seg, list] of Object.entries(bySeg)) {
     soleDriftP90: drifts.length ? +drifts[Math.floor(drifts.length * 0.9)].toFixed(3) : null,
     soleDriftMax: drifts.length ? +drifts[drifts.length - 1].toFixed(3) : null,
     soleSlipMean: soleSpeeds.length ? +(soleSpeeds.reduce((x, y) => x + y, 0) / soleSpeeds.length).toFixed(3) : null,
+    // lowest sole probe relative to the ground under the avatar (its root): < 0 = sunk into it
+    soleLowest: list[0].sl ? +Math.min(...list.map((s) => Math.min(...s.sl.map((p) => p[1]), ...s.sr.map((p) => p[1])) - s.root[1])).toFixed(3) : null,
   }
 }
+// RAW=<file>: every frame's feet, soles, hips and root (the foot curves: tools/plot-feet.py)
 if (process.env.RAW) writeFileSync(process.env.RAW, JSON.stringify(samples))
 writeFileSync(join(out, `${label}-metrics.json`), JSON.stringify({ courseStart, report, errors }, null, 2))
 console.log(JSON.stringify({ courseStart, report, errors }, null, 2))

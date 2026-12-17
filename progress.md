@@ -202,3 +202,22 @@
 | npm run build | exit 0 | exit 0 | ✔ |
 | npx playwright test | all pass | 10/10 (fallback test updated: the old GLB now loads first; new test for the procedural fallback) | ✔ |
 | in-game foot slip (planted mean) | step 3 | straight lines better than before; turns worse (walk 0.31 vs 0.20, run 1.18 vs 1.03) | for step 3 |
+
+## Session: 2026-12-17 (Phase 6.B step 3 — legs and feet)
+- Retarget: track width from the hips, knee over the toes, flat feet, idle stance at hip width, sole points as the ground reference.
+- Cargo volume and leg weights; sneakers 29 cm, sole 3.4 cm, upper #F4F1EA with a rubber hue lock.
+- Runtime: sole probes, foot lock with heading hold, pelvis drop, steps that land on a fixed spot, lean without sinking, player facing before the avatar (`frameOrder.ts`).
+- Menu poses regenerated: "experience" moved to the widest stride of the run (t=0.36).
+- Captures in `docs/screenshots/phase-6/avatar-jambes/`: `jambes-avant-apres.mp4`, `jambes-avant-apres-zoom.png`, `jambes-flexion.png`, `menu-poses-avant-apres.png`, `courbes-pieds.png`, metrics JSON.
+
+### Test Results (fresh run 2026-12-17)
+| Test | Expected | Actual | Status |
+|------|----------|--------|--------|
+| npx tsc -b | exit 0 | exit 0 | ✔ |
+| npx vitest run | all pass | 472/472, 55 files | ✔ |
+| npm run build | exit 0 | exit 0 | ✔ |
+| npx playwright test | all pass | 10/10 (4.5 min) | ✔ |
+| in-game planted sole drift (2 runs) | ≤ 1 cm | ≤ 0.1 cm on the ground in every segment; 1.4 cm in the shot within the 1 cm band | ✔ |
+| in-game lowest sole point | ±1 cm | −0.4 to +0.3 cm (before: −1.3 to −3.6) | ✔ |
+| lateral gap between the feet (back view) | never across | min 18.4 cm walking, 19.4 cm running (before: 2.7 / −1.9) | ✔ |
+| triangles | ≤ 30,000 | 29,704 | ✔ |

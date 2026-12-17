@@ -18,10 +18,13 @@ import { applyGlasses } from './glasses'
 import { LOCK_SWAY, createLockUniforms, patchLockSway, swayTarget } from './lockSway'
 import { lodManaged, lodVisible, selectLod, type LodLevel } from './avatarLod'
 import { createChain, resetChain, stepChain, type Chain, type Sphere } from './lockSpring'
-import { createFootLock, updateFootLock } from './footLock'
-import { solveLeg } from './legIk'
+import { createFootLock, stepOut, updateFootLock } from './footLock'
+import { leanUndo, unleanFoot } from './leanFeet'
+import { pelvisDrop, solveLeg } from './legIk'
+import { measureSoleProbes } from './soleProbes'
 import { startLocomotion } from './locoActions'
 import { advancePhase, blendForSpeed, selectLocomotion, startPhase } from './locomotion'
+import { FRAME_ORDER } from '../frameOrder'
 import { OUTLINE_NAME, createOutlineMaterial, toonify } from './toonify'
 
 let pending: Promise<GLTF> | null = null
@@ -96,6 +99,7 @@ function setupRig(scene: Object3D, animations: AnimationClip[]) {
     basket[name] = a
   }
   const legs = legRig(scene)
+  const pelvis = scene.getObjectByName('Hips') ?? null
   let socket: Vector3 | null = null
   try {
     socket = basket.AimShot ? measureBallSocket(scene, animations) : null
@@ -106,7 +110,7 @@ function setupRig(scene: Object3D, animations: AnimationClip[]) {
   const eyes = AVATAR.eyeBones.map((n) => scene.getObjectByName(n)).filter((b): b is Object3D => !!b)
   const neck = scene.getObjectByName('Neck') ?? null
   const head = scene.getObjectByName('Head') ?? null
-  return { mixer, loco, basket, socket, hand, eyes, neck, head, uniforms, bindScale, legs, locks, applyLod }
+  return { mixer, loco, basket, socket, hand, eyes, neck, head, uniforms, bindScale, legs, pelvis, locks, applyLod }
 }
 
 /**
@@ -199,7 +203,7 @@ function updateLocks(rig: NonNullable<ReturnType<typeof lockRig>>, avatar: Objec
   }
 }
 
-/** Sole probes of each foot (heel, ball of the foot) in the foot bone's space, from the bind pose. */
+/** Sole probes of the older avatar (heel, ball of the foot), from its ankle in the bind pose (m). */
 const SOLE = [[0, -0.092, -0.05], [0, -0.088, 0.11]] as const
 
 function legRig(scene: Object3D) {
@@ -213,18 +217,24 @@ function legRig(scene: Object3D) {
   // space: origin on the floor, +Z forward
   scene.updateMatrixWorld(true)
   const origin = scene.getWorldPosition(new Vector3())
-  const legs = (['L', 'R'] as const).map((side) => {
+  // the sneakers' real heel and push-off pivot when the GLB has a separate sole, fixed probes otherwise
+  const measured = measureSoleProbes(scene)
+  const legs = (['L', 'R'] as const).map((side, i) => {
     const hip = scene.getObjectByName(`UpperLeg_${side}`)
     const knee = scene.getObjectByName(`LowerLeg_${side}`)
     const foot = scene.getObjectByName(`Foot_${side}`)
     if (!hip || !knee || !foot) return null
     const ankle = foot.getWorldPosition(new Vector3())
-    const probes = SOLE.map(([x, y, z]) => foot.worldToLocal(ankle.clone().add(new Vector3(x, y, z))))
+    const probes = measured?.[i] ?? SOLE.map(([x, y, z]) => foot.worldToLocal(ankle.clone().add(new Vector3(x, y, z))))
     // the higher of heel and ball in the bind pose: a sole at this height stands on the floor
-    const restSole = ankle.y - origin.y + Math.max(...SOLE.map(([, y]) => y))
-    return { hip, knee, foot, probes, restSole, lock: createFootLock() }
+    const restSole = Math.max(...probes.map((q) => foot.localToWorld(q.clone()).y)) - origin.y
+    const len = hip.getWorldPosition(new Vector3()).distanceTo(knee.getWorldPosition(new Vector3())) + knee.getWorldPosition(new Vector3()).distanceTo(ankle)
+    return { hip, knee, foot, probes, restSole, len, lock: createFootLock() }
   })
-  return legs[0] && legs[1] ? [legs[0], legs[1]] as const : null
+  if (!legs[0] || !legs[1]) return null
+  // for the measuring tools (tools/record-avatar-motion.mjs): the probes the foot lock holds
+  scene.userData.soleProbes = legs.map((l) => l!.probes.map((q) => q.toArray()))
+  return [legs[0], legs[1]] as const
 }
 
 const worldQ = new Quaternion()
@@ -240,7 +250,16 @@ const rootPos = new Vector3()
 const ankleW = new Vector3()
 const heelW = new Vector3()
 const ballW = new Vector3()
-const targetW = new Vector3()
+const targetsW = [new Vector3(), new Vector3()] as const
+const hipsW = [new Vector3(), new Vector3()] as const
+const parentLeanQ = new Quaternion()
+const leanQ = new Quaternion()
+const undoQ = new Quaternion()
+const UP = new Vector3(0, 1, 0)
+const footWQ = new Quaternion()
+const turnQ = new Quaternion()
+/** a held foot whose leg would need the hips this much lower (m) steps out instead */
+const STEP_OUT_DROP = 0.04
 
 /** Rotates `bone` by `q` expressed in the avatar's space (A = avatar world rotation). */
 function rotateInAvatarSpace(bone: Object3D, q: Quaternion, avatar: Quaternion) {
@@ -259,7 +278,7 @@ export function GltfAvatar({ gltf }: { gltf: GLTF }) {
     basketW: 0, basketClip: null as BasketClip | null, basketSerial: -1,
     idleTime: 0, prevSpeed: 0, prevYaw: null as number | null, accF: 0, yawRate: 0,
     pitch: 0, roll: 0, lookYaw: 0, lookPitch: 0,
-    hasRoot: false, rootX: 0, rootZ: 0, lod: 'near' as LodLevel,
+    hasRoot: false, rootX: 0, rootZ: 0, lod: 'near' as LodLevel, drop: 0,
   })
 
   useEffect(() => {
@@ -396,16 +415,59 @@ export function GltfAvatar({ gltf }: { gltf: GLTF }) {
       s.rootX = rootPos.x
       s.rootZ = rootPos.z
       const [l, r] = rig.legs
-      for (const [leg, other] of [[l, r], [r, l]] as const) {
-        leg.foot.getWorldPosition(ankleW)
+      // the body leans (above) about the root; the feet do not: each foot is turned back to its unleaned
+      // pose and the leg IK joins it to the leaning hips, so a rigid sneaker never digs into the ground
+      const leaning = Math.abs(s.pitch) + Math.abs(s.roll) > 1e-3
+      if (leaning) {
+        const parent = g.parent ? g.parent.getWorldQuaternion(parentLeanQ) : parentLeanQ.identity()
+        leanUndo(parent, leanQ.setFromEuler(g.rotation), undoQ)
+      }
+      const pass = ([[l, r], [r, l]] as const).map(([leg, other], k) => {
+        if (leaning) unleanFoot(leg.foot, rootPos, undoQ, ankleW)
+        else leg.foot.getWorldPosition(ankleW)
         heelW.copy(leg.probes[0]!).applyMatrix4(leg.foot.matrixWorld)
         ballW.copy(leg.probes[1]!).applyMatrix4(leg.foot.matrixWorld)
+        if (leaning) {
+          // the foot is turned back but still sits where the lean put it: its sole points belong at the
+          // unleaned ankle
+          leg.foot.getWorldPosition(tmpV).sub(ankleW).negate()
+          heelW.add(tmpV)
+          ballW.add(tmpV)
+        }
+        leg.foot.getWorldQuaternion(footWQ)
+        const toe = tmpV.set(0, 1, 0).applyQuaternion(footWQ) // the foot bone runs from the ankle to the toes
         const t = updateFootLock(leg.lock, {
           ankle: ankleW, heel: heelW, ball: ballW, ground: rootPos.y + leg.restSole, bodySpeed: speed,
-          otherStepping: other.lock.stepping, teleported, dt,
+          otherStepping: other.lock.stepping, teleported, dt, yaw: Math.atan2(toe.x, toe.z),
         })
-        if (t.weight > 1e-3) solveLeg(leg.hip, leg.knee, leg.foot, targetW.set(t.x, t.y, t.z))
+        if (Math.abs(t.turn) > 1e-5) {
+          // a planted foot keeps its heading while the body turns over it (the target already pivots)
+          footWQ.premultiply(turnQ.setFromAxisAngle(UP, t.turn))
+          leg.foot.parent!.getWorldQuaternion(parentLeanQ)
+          leg.foot.quaternion.copy(parentLeanQ.invert().multiply(footWQ))
+          leg.foot.updateWorldMatrix(false, true)
+        }
+        if (import.meta.env.DEV) {
+          // read by tools/record-avatar-motion.mjs
+          const dbg = (g.userData.footLock ??= [null, null]) as unknown[]
+          dbg[k] = { locked: leg.lock.locked, w: +t.weight.toFixed(3), step: leg.lock.stepping, probe: leg.lock.probe,
+            slip: +Math.hypot(leg.lock.slip.x, leg.lock.slip.z).toFixed(3), animY: +(Math.min(heelW.y, ballW.y) - rootPos.y).toFixed(3), lean: leaning, drop: +s.drop.toFixed(3) }
+        }
+        return { leg, target: targetsW[k]!.set(t.x, t.y, t.z), active: leaning || t.weight > 1e-3 || t.floor > 1e-4 || Math.abs(t.turn) > 1e-5 }
+      })
+      // a held foot far behind a body that leans and moves on: the hips come down a little rather than
+      // the leg overstretching (it would leave the foot short of its target, dragged on the ground);
+      // a foot that would need more than STEP_OUT_DROP (a sharp turn away from it) takes a step instead
+      const reach = pass.map((p, k) => [p.leg.hip.getWorldPosition(hipsW[k]!), p.target] as const)
+      pass.forEach((p, k) => { if (pelvisDrop([reach[k]!], l.len, UP) > STEP_OUT_DROP) stepOut(p.leg.lock) })
+      const need = pelvisDrop(reach, l.len, UP)
+      s.drop += (need - s.drop) * dampFactor(need > s.drop ? 30 : 6, dt)
+      if (rig.pelvis && s.drop > 1e-4) {
+        rig.pelvis.getWorldPosition(tmpV).y -= s.drop
+        rig.pelvis.position.copy(rig.pelvis.parent!.worldToLocal(tmpV))
+        rig.pelvis.updateWorldMatrix(false, true)
       }
+      for (const p of pass) if (p.active || s.drop > 1e-4) solveLeg(p.leg.hip, p.leg.knee, p.leg.foot, p.target)
     }
 
     // ---- locks: spring chains on bones (after the head's final pose)
@@ -422,7 +484,7 @@ export function GltfAvatar({ gltf }: { gltf: GLTF }) {
     lag.current.z += (sway.z - lag.current.z) * k
     uniforms.uLockLag.value.set(lag.current.x, 0, lag.current.z).divideScalar(bindScale)
     uniforms.uLockTime.value = clock.elapsedTime
-  }, -2) // before the mini-game (-1), which reads the posed hand to carry the ball
+  }, FRAME_ORDER.avatar)
 
   return (
     <group ref={root} name="GattaAvatar">

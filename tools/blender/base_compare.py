@@ -468,11 +468,18 @@ def shell(body, name, mask, offset_fn, mat_fn, smooth=4, region_of=None, bands=N
     return ob
 
 
-def sneaker_from_foot(s, side, pts, ankle, upper_m, sole_m, accent_m):
+def sneaker_from_foot(s, side, pts, ankle, upper_m, sole_m, accent_m, length=None, sole=0.024, pad=0.009, toe_h=0.055):
     """Low-top sneaker lofted around the real foot: its outline and height per station, plus a margin.
-    Realistic size (foot + ~1.5 cm), toes hidden, toe spring, padded collar under the ankle bone."""
+    Realistic size (foot + ~1.5 cm, or `length` m with 3/4 of the extra at the toe), toes hidden, toe
+    spring, padded collar under the ankle bone; `sole` thickness and side `pad` in metres."""
     cx = sum(p.x for p in pts) / len(pts)
     y_heel, y_toe = max(p.y for p in pts) + 0.012, min(p.y for p in pts) - 0.016
+    if length is not None:
+        # never shorter than the foot plus 6 mm at the heel and 6 mm at the toe
+        foot_heel, foot_toe = max(p.y for p in pts), min(p.y for p in pts)
+        extra = max(length, foot_heel - foot_toe + 0.012) - (y_heel - y_toe)
+        y_heel, y_toe = max(y_heel + extra * 0.25, foot_heel + 0.006), y_toe - extra * 0.75
+        y_toe = min(y_toe, foot_toe - 0.006)
     L = y_heel - y_toe
     n = 16
     ys = [y_heel - L * k / (n - 1) for k in range(n)]
@@ -488,16 +495,16 @@ def sneaker_from_foot(s, side, pts, ankle, upper_m, sole_m, accent_m):
         if raw[k] is None:
             prev = next(r for r in reversed(raw[:k]) if r is not None)
             raw[k] = (prev[0] * 0.8, prev[1] * 0.9)
-    widths = [w + 0.009 for w, _ in raw]
+    widths = [w + pad for w, _ in raw]
     widths[0] *= 0.82  # rounded heel
     widths[-1] *= 0.55  # rounded toe
-    sole_top = 0.024
+    sole_top = sole
     spring = lambda k: 0.012 * max(0.0, (k - (n - 4)) / 3) ** 2
     collar = ankle.z + 0.012
     up = []
     for k, y in enumerate(ys):
         t = k / (n - 1)
-        h = max(raw[k][1] + 0.012, 0.055) if t > 0.35 else collar - 0.01 * t
+        h = max(raw[k][1] + 0.012, toe_h) if t > 0.35 else collar - 0.01 * t
         top = min(h, collar) - sole_top
         z0 = sole_top + spring(k)
         w = widths[k] * 0.97

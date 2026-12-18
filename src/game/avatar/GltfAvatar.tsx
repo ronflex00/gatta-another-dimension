@@ -264,6 +264,10 @@ const footWQ = new Quaternion()
 const turnQ = new Quaternion()
 /** a held foot whose leg would need the hips this much lower (m) steps out instead */
 const STEP_OUT_DROP = 0.04
+/** the body follows the visible floor at this rate (1/s), at most this high over the physics floor (m) */
+const RISE_RATE = 20
+const RISE_MAX = 0.08
+const floors = [0, 0]
 
 /** Rotates `bone` by `q` expressed in the avatar's space (A = avatar world rotation). */
 function rotateInAvatarSpace(bone: Object3D, q: Quaternion, avatar: Quaternion) {
@@ -283,6 +287,8 @@ export function GltfAvatar({ gltf }: { gltf: GLTF }) {
     idleTime: 0, prevSpeed: 0, prevYaw: null as number | null, accF: 0, yawRate: 0,
     pitch: 0, roll: 0, lookYaw: 0, lookPitch: 0,
     hasRoot: false, rootX: 0, rootZ: 0, lod: 'near' as LodLevel, drop: 0,
+    /** the body raised onto the visible floor (m), and the floor under the lower foot last frame */
+    rise: 0, riseTarget: 0,
   })
 
   useEffect(() => {
@@ -293,6 +299,7 @@ export function GltfAvatar({ gltf }: { gltf: GLTF }) {
     s.basketClip = null
     startLocomotion(rig.loco)
     s.hasRoot = false
+    s.rise = s.riseTarget = 0
     for (const leg of rig.legs ?? []) Object.assign(leg.lock, createFootLock())
     for (const lk of rig.locks?.chains ?? []) resetChain(lk.chain, lk.rest)
     if (root.current) root.current.userData.locomotion = 'Idle'
@@ -417,6 +424,12 @@ export function GltfAvatar({ gltf }: { gltf: GLTF }) {
     if (rig.legs) {
       g.getWorldPosition(rootPos)
       const teleported = s.hasRoot && Math.hypot(rootPos.x - s.rootX, rootPos.z - s.rootZ) > 0.6
+      // the body stands on the visible floor under its lower foot, not on the physics floor below it
+      s.rise = teleported ? s.riseTarget : s.rise + (s.riseTarget - s.rise) * dampFactor(RISE_RATE, dt)
+      g.position.y = s.rise
+      g.updateWorldMatrix(false, true)
+      g.getWorldPosition(rootPos)
+      const physicsY = rootPos.y - s.rise
       s.hasRoot = true
       s.rootX = rootPos.x
       s.rootZ = rootPos.z
@@ -442,8 +455,11 @@ export function GltfAvatar({ gltf }: { gltf: GLTF }) {
         }
         leg.foot.getWorldQuaternion(footWQ)
         const toe = tmpV.set(0, 1, 0).applyQuaternion(footWQ) // the foot bone runs from the ankle to the toes
+        // this foot's floor: the higher of what is drawn under its heel and its push-off pivot
+        floors[k] = Math.max(playerState.surfaceAt(heelW.x, heelW.z), playerState.surfaceAt(ballW.x, ballW.z))
+        const floorK = Math.max(rootPos.y, floors[k]!)
         const t = updateFootLock(leg.lock, {
-          ankle: ankleW, heel: heelW, ball: ballW, ground: rootPos.y + leg.restSole, bodySpeed: speed,
+          ankle: ankleW, heel: heelW, ball: ballW, ground: floorK + leg.restSole, bodySpeed: speed,
           otherStepping: other.lock.stepping, teleported, dt, yaw: Math.atan2(toe.x, toe.z),
         })
         if (Math.abs(t.turn) > 1e-5) {
@@ -461,6 +477,10 @@ export function GltfAvatar({ gltf }: { gltf: GLTF }) {
         }
         return { leg, target: targetsW[k]!.set(t.x, t.y, t.z), active: leaning || t.weight > 1e-3 || t.floor > 1e-4 || Math.abs(t.turn) > 1e-5 }
       })
+      // next frame's rise: the visible floor under the lower foot over the physics floor (0 off the drawn
+      // ground; capped: only paint and paving, a step has its own collider)
+      const under = Math.min(floors[0]!, floors[1]!)
+      s.riseTarget = Math.min(RISE_MAX, Math.max(0, under - physicsY))
       // a held foot far behind a body that leans and moves on: the hips come down a little rather than
       // the leg overstretching (it would leave the foot short of its target, dragged on the ground);
       // a foot that would need more than STEP_OUT_DROP (a sharp turn away from it) takes a step instead

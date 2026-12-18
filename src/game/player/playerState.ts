@@ -16,6 +16,9 @@ export const playerState = {
   lockYaw: null as number | null,
   /** Nearest point of interest (section door, ball) within a few metres: the avatar's head turns to it. */
   poi: null as { x: number; y: number; z: number } | null,
+  /** Height of the visible ground at a point (the world plugs its own in): the floor is drawn 1 to 3.5 cm
+   * above the physics floor, so the avatar's feet stand on this rather than on the collider. */
+  surfaceAt: ((_x: number, _z: number) => -Infinity) as (x: number, z: number) => number,
 }
 
 export const SPAWN: [number, number, number] = [0, 0.2, 4]

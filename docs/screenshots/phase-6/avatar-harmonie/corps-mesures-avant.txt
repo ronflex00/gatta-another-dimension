@@ -1,0 +1,33 @@
+{
+ "luminance": {
+  "toon_face_lips": 0.0288,
+  "toon_varsity_wool": 0.0058,
+  "toon_top_sleeve": 0.9167,
+  "toon_bottom_cargo": 0.0496,
+  "toon_bottom_cargo_lip": 0.0383,
+  "toon_top_wool_fold": 0.0438,
+  "toon_top_sleeve_fold": 0.5971,
+  "toon_bottom_cargo_fold": 0.0242,
+  "toon_bottom_cargo_pocket": 0.0409
+ },
+ "shoulders": {
+  "width": 0.578,
+  "depth": 0.263
+ },
+ "chest": {
+  "width": 0.412,
+  "depth": 0.274
+ },
+ "thighs": {
+  "width": 0.461,
+  "depth": 0.265
+ },
+ "knees": {
+  "width": 0.533,
+  "depth": 0.216
+ },
+ "ratio": {
+  "shouldersOverThighs": 1.254,
+  "sleeveOverCargo": 18.48
+ }
+}

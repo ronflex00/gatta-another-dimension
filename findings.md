@@ -381,3 +381,44 @@ visible et le cercle reste dans les 72 % centraux de l'écran, sur les 5 positio
 tireur occupe au moins 41 % de la hauteur de l'écran. La caméra n'est pas remontée : le cadrage passe par le
 recul et la visée plus basse. La jauge de puissance couvrait alors les jambes ; elle est déplacée en bas à
 droite.
+
+## Pieds dans le sol et corps uniforme (2026-12-18, points 1 et 2)
+
+### Pourquoi les tests disaient ±1 cm alors que la semelle rentrait dans le sol
+- Les tests de l'étape 3 mesuraient bien la semelle réelle : les sommets skinnés les plus bas du mesh
+  `toon_shoe_sole`, semelle de 3,4 cm comprise, et pas un os. Mais ils mesuraient par rapport au plan y = 0,
+  qui est le sol physique (le cuboïde Rapier).
+- Le sol visible est posé au-dessus de ce plan : dalle de la place et routes à 1 cm, marquages à 2 cm, terrain
+  à 2,6 cm, peinture à 3 cm, disque jaune central à 3,5 cm. La semelle s'enfonçait donc exactement de
+  l'épaisseur de la dalle : −1,0 cm sur la place (talon −1,0, avant −0,9), −2,6 à −3,0 cm sur le terrain et
+  −3,5 cm sur le disque jaune.
+- L'IK idle, le transfert de poids et la respiration ne changent pas la hauteur : sur 3 s, l'écart varie d'au
+  plus 0,1 cm.
+- **Correctif, sans toucher au monde :** `world/surface.ts` indexe les dalles de sol visibles dans une grille de
+  4 m (boîtes tournées et disques compris). L'avatar cherche le dessus du sol sous le talon et sous l'avant de
+  chaque pied. Il monte au plus de 8 cm, avec un lissage ; le verrouillage des pieds prend ce sol comme
+  référence.
+- **Vérifié dans la scène réelle** (`tools/measure-feet-ingame.mjs`, rayon vers le bas depuis les sommets de la
+  semelle) à 11 endroits : départ, les 8 marquages des sections, la rue principale, le terrain, le disque
+  jaune et son bord, la peinture du terrain, le passage piéton, le trottoir. Écart entre −0,1 et +0,1 cm
+  partout. `e2e/feet-ground.spec.ts` couvre 6 de ces endroits ; il échoue quand on coupe la recherche du sol.
+
+### Haut et bas du corps
+- **Mesures avant :**
+  - luminance linéaire : manches 0,917 contre 0,050 pour le cargo, soit un rapport de 18,5 ;
+  - largeur des épaules 0,578 m contre 0,461 m pour les cuisses, soit un rapport de 1,25 ;
+  - ombre : froide (COOL) sur la laine et les manches, avec une teinte et un rim propres au cuir, au caoutchouc et
+    au coton.
+- **Correctifs :**
+  - manches et côtes : `#D3C4AE` / `#DDD0BC` ;
+  - cargo : `#575A46` olive, plis en `#3C3F31` (rapport 0,3 à 0,6, pour que les plis restent lisibles) ;
+  - cuisses : cargo plus ample en haut (`THIGH_EASE` 2,8 cm) ;
+  - épaules : manches plus près du bras et arrondi d'épaule plus fort.
+  - Un seul look tissu `CLOTH` dans `toonify.ts`, avec la même rampe à 3 tons, la même ombre froide, une teinte
+    de 0,45 et un rim de 0,1 pour tous les vêtements et les sneakers. La peau garde son ombre chaude.
+- **Après :**
+  - rapport manches/cargo : 5,8 ;
+  - épaules 0,568 m contre 0,514 m pour les cuisses, soit un rapport de 1,11 ;
+  - 29 668 triangles.
+- **Aplomb inchangé :** buste 0,4°, épaules au-dessus des hanches 0,4°, centre de gravité 13,2 cm à l'intérieur
+  du polygone d'appui.

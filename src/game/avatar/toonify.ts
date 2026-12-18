@@ -49,15 +49,18 @@ const COOL: SurfaceLook['shadow'] = [0.4, 0.33, 0.6]
 const SCENE_LIT = { fill: 0, floor: 0, hueLock: 0 } as const
 const FACE_LIT = { fill: 0.32, floor: 0.42, hueLock: 0.6 } as const
 const NEUTRAL: SurfaceLook['warm'] = [1, 1, 1]
+const CLOTH = { shadow: COOL, tint: 0.45, rim: 0.1 } as const
 const LOOKS: Record<string, Omit<SurfaceLook, 'id'>> = {
   skin: { shadow: [0.58, 0.22, 0.16], tint: 0.55, warm: [1.07, 1, 0.92], rim: 0.14, spec: 0, specSize: 0, grooves: false, ...FACE_LIT },
   // Warm umber shadows with a hint of mauve: deep skin stays brown in the shade, never red or grey.
   skinWarm: { shadow: [0.5, 0.36, 0.33], tint: 0.4, warm: [1.04, 1, 0.95], rim: 0.12, spec: 0, specSize: 0, grooves: false, ...FACE_LIT },
-  leather: { shadow: COOL, tint: 0.45, warm: NEUTRAL, rim: 0.08, spec: 0.07, specSize: 0.03, grooves: false, ...SCENE_LIT },
-  cotton: { shadow: COOL, tint: 0.45, warm: NEUTRAL, rim: 0.1, spec: 0, specSize: 0, grooves: false, ...SCENE_LIT },
-  // Sneakers: white stays white under the violet sky and the pink ground bounce (grey-violet shade).
-  rubber: { shadow: COOL, tint: 0.4, warm: NEUTRAL, rim: 0.08, spec: 0.04, specSize: 0.12, grooves: false, ...SCENE_LIT, hueLock: 0.8 },
-  sneaker: { shadow: [0.42, 0.42, 0.5], tint: 0.35, warm: NEUTRAL, rim: 0.1, spec: 0, specSize: 0, grooves: false, ...SCENE_LIT, hueLock: 0.8 },
+  // Every garment, sneakers included, shades the same way: one shadow hue and strength, one rim, so the
+  // varsity, the cargo and the shoes read as one character. Only the highlights differ by material.
+  leather: { ...CLOTH, warm: NEUTRAL, spec: 0.05, specSize: 0.03, grooves: false, ...SCENE_LIT },
+  cotton: { ...CLOTH, warm: NEUTRAL, spec: 0, specSize: 0, grooves: false, ...SCENE_LIT },
+  // Sneakers: white stays white under the violet sky and the pink ground bounce (the hue lock).
+  rubber: { ...CLOTH, warm: NEUTRAL, spec: 0.04, specSize: 0.12, grooves: false, ...SCENE_LIT, hueLock: 0.8 },
+  sneaker: { ...CLOTH, warm: NEUTRAL, spec: 0, specSize: 0, grooves: false, ...SCENE_LIT, hueLock: 0.8 },
   metal: { shadow: [0.5, 0.38, 0.26], tint: 0.3, warm: NEUTRAL, rim: 0.2, spec: 0.65, specSize: 0.035, grooves: false, ...SCENE_LIT },
   plastic: { shadow: COOL, tint: 0.4, warm: NEUTRAL, rim: 0.12, spec: 0.3, specSize: 0.06, grooves: false, ...SCENE_LIT },
   hair: { shadow: [0.38, 0.2, 0.2], tint: 0.5, warm: NEUTRAL, rim: 0.04, spec: 0.05, specSize: 0.08, grooves: false, ...SCENE_LIT },

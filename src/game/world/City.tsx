@@ -1,5 +1,5 @@
 import { CuboidCollider, RigidBody } from '@react-three/rapier'
-import { useMemo } from 'react'
+import { useEffect, useMemo } from 'react'
 import type { BufferGeometry } from 'three'
 import { colors } from '../../design/tokens'
 import { toon } from '../render/toon'
@@ -8,6 +8,8 @@ import { courtBlockers, courtParts } from './court'
 import { Court } from './Court'
 import { courtLotBlockers, courtLotParts } from './courtLot'
 import { Decals } from './Decals'
+import { groundSurfaceAt } from './surface'
+import { playerState } from '../player/playerState'
 import { buildings, walkables, zones } from './district'
 import { groundParts, sidewalkSteps } from './ground'
 import { cityMaterials } from './materials'
@@ -29,6 +31,10 @@ function Layers({ geos, cast }: { geos: Map<Layer, BufferGeometry>; cast: boolea
 
 /** The "Urban Rebellion" district: merged static buildings and ground, plus their colliders. */
 export function City() {
+  useEffect(() => {
+    playerState.surfaceAt = groundSurfaceAt
+    return () => { playerState.surfaceAt = () => -Infinity }
+  }, [])
   const { city, ground } = useMemo(() => ({
     city: mergeParts([...buildings.flatMap((b) => buildingParts(b, publicSpans(b, walkables))), ...courtLotParts(), ...courtParts(), ...personalParts()]),
     ground: mergeParts(groundParts(walkables)),

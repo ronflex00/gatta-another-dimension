@@ -561,3 +561,54 @@ describe('avatar GLB: posture in the side view (plumb line)', () => {
     }
   })
 })
+
+/** linear relative luminance of a GLB material, by name */
+function luminance(name: string) {
+  let c: { r: number; g: number; b: number } | null = null
+  gltf.scene.traverse((o) => {
+    const m = (o as Mesh).material
+    if (!c && (o as Mesh).isMesh && m && !Array.isArray(m) && m.name === name) c = (m as unknown as { color: { r: number; g: number; b: number } }).color
+  })
+  if (!c) throw new Error(`material ${name} missing`)
+  const k = c as { r: number; g: number; b: number }
+  return 0.2126 * k.r + 0.7152 * k.g + 0.0722 * k.b
+}
+
+/** width (x) of the given garments' vertices between two heights, in the bind pose */
+function sliceWidth(names: string[], y0: number, y1: number) {
+  return withRestPose(() => {
+    let lo = Infinity, hi = -Infinity
+    const v = new Vector3()
+    gltf.scene.traverse((o) => {
+      const m = o as Mesh
+      if (!m.isMesh || Array.isArray(m.material) || !names.includes(m.material.name)) return
+      const p = m.geometry.attributes.position!
+      for (let i = 0; i < p.count; i++) {
+        m.getVertexPosition(i, v).applyMatrix4(m.matrixWorld)
+        if (v.y >= y0 && v.y <= y1) { lo = Math.min(lo, v.x); hi = Math.max(hi, v.x) }
+      }
+    })
+    return hi - lo
+  })
+}
+
+describe('avatar GLB: one character, top and bottom', () => {
+  it('keeps the light sleeves and the dark cargo within a readable range of each other, folds visible on the cargo', () => {
+    const sleeve = luminance('toon_top_sleeve'), cargo = luminance('toon_bottom_cargo')
+    expect(sleeve / cargo).toBeGreaterThan(3.5)
+    expect(sleeve / cargo).toBeLessThan(7) // was 18: sleeves glowing over a black cargo
+    expect(sleeve).toBeLessThan(0.65) // off-white, not paper white under the street lights
+    expect(cargo).toBeGreaterThan(0.08) // dark olive, its three tones and folds still read at dusk
+    expect(luminance('toon_bottom_cargo_fold') / cargo).toBeLessThan(0.6)
+    expect(luminance('toon_bottom_cargo_fold') / cargo).toBeGreaterThan(0.3)
+  })
+
+  it('balances the volumes: the varsity shoulders at most 18 % wider than the cargo at the thighs', () => {
+    const at = (n: string) => withRestPose(() => gltf.scene.getObjectByName(n)!.getWorldPosition(new Vector3()).y)
+    const sh = at('UpperArm_L'), hip = at('UpperLeg_L')
+    const shoulders = sliceWidth(['toon_varsity_wool', 'toon_top_sleeve'], sh - 0.06, sh + 0.02)
+    const thighs = sliceWidth(['toon_bottom_cargo'], hip - 0.12, hip - 0.04)
+    expect(shoulders / thighs).toBeLessThan(1.18)
+    expect(shoulders / thighs).toBeGreaterThan(1.05) // still a jacket over trousers, not a block
+  })
+})

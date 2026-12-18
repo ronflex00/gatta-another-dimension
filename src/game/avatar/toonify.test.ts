@@ -200,4 +200,21 @@ describe('toonify', () => {
     const bw = (shell(body).material as MeshBasicMaterial).userData.outlineScale as number
     expect(lw).toBeLessThan(bw)
   })
+
+  it('shades every garment the same way: one shadow hue and strength, one rim, the same toon steps', () => {
+    const garments = ['toon_varsity_wool', 'toon_top_sleeve', 'toon_top_sleeve_fold', 'toon_bottom_cargo',
+      'toon_bottom_cargo_fold', 'toon_bottom_cargo_pocket', 'toon_rib_cream', 'toon_shoe_upper', 'toon_shoe_sole']
+    const looks = garments.map((n) => surfaceLook(n))
+    for (const l of looks) {
+      expect(l.shadow, l.id).toEqual(looks[0]!.shadow)
+      expect(l.tint, l.id).toBe(looks[0]!.tint)
+      expect(l.rim, l.id).toBe(looks[0]!.rim)
+    }
+    const g = new Group()
+    for (const n of garments) g.add(meshWith(n))
+    toonify(g)
+    const ramps = new Set(g.children.filter((o): o is Mesh => o instanceof Mesh && o.material instanceof MeshToonMaterial)
+      .map((m) => (m.material as MeshToonMaterial).gradientMap))
+    expect(ramps.size).toBe(1)
+  })
 })

@@ -1,0 +1,395 @@
+{
+  "report": [
+    {
+      "place": "spawn",
+      "root": 0.01,
+      "parts": {
+        "L.heel": {
+          "min": -0.0004,
+          "max": -0.0001,
+          "floor": 0.01,
+          "on": "Mesh"
+        },
+        "L.front": {
+          "min": 0.0005,
+          "max": 0.0007,
+          "floor": 0.01,
+          "on": "Mesh"
+        },
+        "R.heel": {
+          "min": -0.0003,
+          "max": -0.0001,
+          "floor": 0.01,
+          "on": "Mesh"
+        },
+        "R.front": {
+          "min": 0.0004,
+          "max": 0.0005,
+          "floor": 0.01,
+          "on": "Mesh"
+        }
+      }
+    },
+    {
+      "place": "about",
+      "root": 0.01,
+      "parts": {
+        "L.heel": {
+          "min": -0.0004,
+          "max": -0.0001,
+          "floor": 0.01,
+          "on": "Mesh"
+        },
+        "L.front": {
+          "min": 0.0004,
+          "max": 0.0007,
+          "floor": 0.01,
+          "on": "Mesh"
+        },
+        "R.heel": {
+          "min": -0.0003,
+          "max": 0,
+          "floor": 0.01,
+          "on": "Mesh"
+        },
+        "R.front": {
+          "min": 0.0004,
+          "max": 0.0006,
+          "floor": 0.01,
+          "on": "Mesh"
+        }
+      }
+    },
+    {
+      "place": "projects",
+      "root": 0.01,
+      "parts": {
+        "L.heel": {
+          "min": -0.0005,
+          "max": -0.0003,
+          "floor": 0.01,
+          "on": "Mesh"
+        },
+        "L.front": {
+          "min": 0.0004,
+          "max": 0.0006,
+          "floor": 0.01,
+          "on": "Mesh"
+        },
+        "R.heel": {
+          "min": -0.0001,
+          "max": 0.0001,
+          "floor": 0.01,
+          "on": "Mesh"
+        },
+        "R.front": {
+          "min": 0.0004,
+          "max": 0.0006,
+          "floor": 0.01,
+          "on": "Mesh"
+        }
+      }
+    },
+    {
+      "place": "education",
+      "root": 0.01,
+      "parts": {
+        "L.heel": {
+          "min": -0.0005,
+          "max": -0.0002,
+          "floor": 0.01,
+          "on": "Mesh"
+        },
+        "L.front": {
+          "min": 0.0004,
+          "max": 0.0007,
+          "floor": 0.01,
+          "on": "Mesh"
+        },
+        "R.heel": {
+          "min": -0.0003,
+          "max": 0,
+          "floor": 0.01,
+          "on": "Mesh"
+        },
+        "R.front": {
+          "min": 0.0004,
+          "max": 0.0006,
+          "floor": 0.01,
+          "on": "Mesh"
+        }
+      }
+    },
+    {
+      "place": "journey",
+      "root": 0.01,
+      "parts": {
+        "L.heel": {
+          "min": -0.0003,
+          "max": -0.0001,
+          "floor": 0.01,
+          "on": "Mesh"
+        },
+        "L.front": {
+          "min": 0.0005,
+          "max": 0.0007,
+          "floor": 0.01,
+          "on": "Mesh"
+        },
+        "R.heel": {
+          "min": -0.0003,
+          "max": -0.0001,
+          "floor": 0.01,
+          "on": "Mesh"
+        },
+        "R.front": {
+          "min": 0.0004,
+          "max": 0.0005,
+          "floor": 0.01,
+          "on": "Mesh"
+        }
+      }
+    },
+    {
+      "place": "experience",
+      "root": 0.01,
+      "parts": {
+        "L.heel": {
+          "min": -0.0005,
+          "max": -0.0002,
+          "floor": 0.01,
+          "on": "Mesh"
+        },
+        "L.front": {
+          "min": 0.0004,
+          "max": 0.0006,
+          "floor": 0.01,
+          "on": "Mesh"
+        },
+        "R.heel": {
+          "min": -0.0002,
+          "max": 0.0001,
+          "floor": 0.01,
+          "on": "Mesh"
+        },
+        "R.front": {
+          "min": 0.0005,
+          "max": 0.0006,
+          "floor": 0.01,
+          "on": "Mesh"
+        }
+      }
+    },
+    {
+      "place": "skills",
+      "root": 0.01,
+      "parts": {
+        "L.heel": {
+          "min": -0.0006,
+          "max": -0.0004,
+          "floor": 0.01,
+          "on": "Mesh"
+        },
+        "L.front": {
+          "min": 0.0003,
+          "max": 0.0005,
+          "floor": 0.01,
+          "on": "Mesh"
+        },
+        "R.heel": {
+          "min": 0,
+          "max": 0.0003,
+          "floor": 0.01,
+          "on": "Mesh"
+        },
+        "R.front": {
+          "min": 0.0005,
+          "max": 0.0007,
+          "floor": 0.01,
+          "on": "Mesh"
+        }
+      }
+    },
+    {
+      "place": "contact",
+      "root": 0.01,
+      "parts": {
+        "L.heel": {
+          "min": -0.0003,
+          "max": -0.0001,
+          "floor": 0.01,
+          "on": "Mesh"
+        },
+        "L.front": {
+          "min": 0.0005,
+          "max": 0.0007,
+          "floor": 0.01,
+          "on": "Mesh"
+        },
+        "R.heel": {
+          "min": -0.0004,
+          "max": -0.0001,
+          "floor": 0.01,
+          "on": "Mesh"
+        },
+        "R.front": {
+          "min": 0.0004,
+          "max": 0.0005,
+          "floor": 0.01,
+          "on": "Mesh"
+        }
+      }
+    },
+    {
+      "place": "hobbies",
+      "root": 0.12,
+      "parts": {
+        "L.heel": {
+          "min": -0.0004,
+          "max": 0,
+          "floor": 0.12,
+          "on": "Mesh"
+        },
+        "L.front": {
+          "min": 0.0005,
+          "max": 0.0008,
+          "floor": 0.12,
+          "on": "Mesh"
+        },
+        "R.heel": {
+          "min": -0.0002,
+          "max": 0.0001,
+          "floor": 0.12,
+          "on": "Mesh"
+        },
+        "R.front": {
+          "min": 0.0004,
+          "max": 0.0007,
+          "floor": 0.12,
+          "on": "Mesh"
+        }
+      }
+    },
+    {
+      "place": "contact",
+      "root": 0.01,
+      "parts": {
+        "L.heel": {
+          "min": -0.0005,
+          "max": -0.0003,
+          "floor": 0.01,
+          "on": "Mesh"
+        },
+        "L.front": {
+          "min": 0.0004,
+          "max": 0.0006,
+          "floor": 0.01,
+          "on": "Mesh"
+        },
+        "R.heel": {
+          "min": -0.0001,
+          "max": 0.0001,
+          "floor": 0.01,
+          "on": "Mesh"
+        },
+        "R.front": {
+          "min": 0.0005,
+          "max": 0.0006,
+          "floor": 0.01,
+          "on": "Mesh"
+        }
+      }
+    },
+    {
+      "place": "ball",
+      "root": 0.026,
+      "parts": {
+        "L.heel": {
+          "min": -0.0005,
+          "max": -0.0001,
+          "floor": 0.026,
+          "on": "Mesh"
+        },
+        "L.front": {
+          "min": 0.0004,
+          "max": 0.0007,
+          "floor": 0.026,
+          "on": "Mesh"
+        },
+        "R.heel": {
+          "min": -0.0003,
+          "max": 0.0001,
+          "floor": 0.026,
+          "on": "Mesh"
+        },
+        "R.front": {
+          "min": 0.0004,
+          "max": 0.0006,
+          "floor": 0.026,
+          "on": "Mesh"
+        }
+      }
+    },
+    {
+      "place": "main-street",
+      "root": 0.01,
+      "parts": {
+        "L.heel": {
+          "min": -0.0002,
+          "max": 0.0001,
+          "floor": 0.01,
+          "on": "Mesh"
+        },
+        "L.front": {
+          "min": 0.0007,
+          "max": 0.0008,
+          "floor": 0.01,
+          "on": "Mesh"
+        },
+        "R.heel": {
+          "min": -0.0004,
+          "max": -0.0002,
+          "floor": 0.01,
+          "on": "Mesh"
+        },
+        "R.front": {
+          "min": 0.0004,
+          "max": 0.0005,
+          "floor": 0.01,
+          "on": "Mesh"
+        }
+      }
+    },
+    {
+      "place": "court",
+      "root": 0.026,
+      "parts": {
+        "L.heel": {
+          "min": -0.0004,
+          "max": -0.0002,
+          "floor": 0.026,
+          "on": "Mesh"
+        },
+        "L.front": {
+          "min": 0.0004,
+          "max": 0.0007,
+          "floor": 0.026,
+          "on": "Mesh"
+        },
+        "R.heel": {
+          "min": -0.0002,
+          "max": 0.0001,
+          "floor": 0.026,
+          "on": "Mesh"
+        },
+        "R.front": {
+          "min": 0.0004,
+          "max": 0.0006,
+          "floor": 0.026,
+          "on": "Mesh"
+        }
+      }
+    }
+  ],
+  "errors": []
+}

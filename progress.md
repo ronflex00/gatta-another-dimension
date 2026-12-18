@@ -234,3 +234,14 @@
 - `tools/record-shots.mjs`: in-game recording of 5 SHOTS (back view, `VIEW=profile`), leg metrics per shot.
 - Captures: `docs/screenshots/phase-6/avatar-posture-tir/` (`posture-tir-avant-apres.mp4`, plumb profile,
   idle 3/4 on the plaza, shots back and profile, menu poses, metrics).
+
+## Session: 2026-12-18 (Phase 6.B — items 1 and 2: feet on the visible floor, one body)
+- Feet: the step-3 tests measured the real sole against y=0 (physics); the visible slabs are 1-3.5 cm higher.
+  `world/surface.ts` (floor-slab lookup, tested) + `playerState.surfaceAt` (set by City) + the avatar rising
+  over its slab (≤ 8 cm, smoothed) and locking the feet on it. In-game, 11 places: −0.1..+0.1 cm (before −0.9..−3.5).
+- `e2e/soleGap.ts` + `e2e/feet-ground.spec.ts` (6 places, red without the lookup), `tools/measure-feet-ingame.mjs`
+  (`ONLY`, `SHOTS` close-ups, `NOFIX` reproduces the bug).
+- Body: `tools/measure-body.mjs`; colours/volumes in `build_avatar_human.py`; shared `CLOTH` look in `toonify.ts`;
+  balance tests in `avatarAsset.test.ts` and `toonify.test.ts`. Sleeve/cargo 18.5 → 5.8, shoulders/thighs 1.25 → 1.11.
+- Plumb line: idle trunk 0.4°, shoulders over hips 0.4°, COG margin 13.2 cm (`measure-posture.mjs`).
+- Menu poses regenerated and checked. Captures: `docs/screenshots/phase-6/avatar-harmonie/`.

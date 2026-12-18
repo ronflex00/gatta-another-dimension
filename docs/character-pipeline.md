@@ -206,3 +206,24 @@ Les 1,96 m/s relevés plus tôt venaient d'une heuristique sur la cheville, pas 
 - **Vérification du tir en jeu :** `RAW=<json> [VIEW=profile] node tools/record-shots.mjs <label>`. Le script
   donne, pour chaque tir : la hauteur du pied par rapport au genou, l'angle minimal du genou et le nombre
   d'images où le genou plie vers l'arrière.
+
+## Sol visible et harmonie du corps (phase 6.B, 2026-12-18)
+- **Sol visible.** Le sol physique est à y = 0 ; les dalles visibles sont plus hautes : 1 cm sur la place, 2,6 à
+  3,5 cm sur le terrain et les emblèmes.
+  - `world/surface.ts` (`groundSurfaceAt(x, z)`) renvoie le dessus de la dalle sous un point.
+  - `City` le branche sur `playerState.surfaceAt`.
+  - `GltfAvatar` monte la racine au-dessus du sol, de 8 cm au plus, avec un lissage, et verrouille chaque pied
+    sur le sol sous son talon et sous son avant.
+  - Si l'on ajoute une dalle au monde, il faut aussi l'ajouter dans `groundParts` ou `courtSurfaceParts`.
+- **Mesurer dans le jeu :**
+  - `node tools/measure-feet-ingame.mjs [out.json] [glb]`, sur un serveur de dev lancé ;
+  - `ONLY=spawn,emblem` limite les endroits ;
+  - `SHOTS=dossier` enregistre des gros plans des pieds ;
+  - `NOFIX=1` coupe la recherche du sol, pour reproduire le défaut ;
+  - le test e2e correspondant est `e2e/feet-ground.spec.ts`.
+- **Harmonie haut/bas.** `node tools/measure-body.mjs [glb]` affiche la luminance des tissus et les largeurs
+  épaules et cuisses. Les seuils sont testés dans `avatarAsset.test.ts` :
+  - rapport manches/cargo entre 3,5 et 7 ;
+  - plis du cargo/cargo entre 0,3 et 0,6 ;
+  - rapport épaules/cuisses entre 1,05 et 1,18.
+  - Tous les vêtements partagent `CLOTH` dans `toonify.ts`, testé dans `toonify.test.ts`.

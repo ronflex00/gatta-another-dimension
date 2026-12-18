@@ -4,7 +4,7 @@
 A desktop browser 3D portfolio. It is an original anime/cel-shaded urban district, explored in third person by a code-generated avatar of Gatta. It has a GATTA STREETBALL court with a "5 SHOTS CHALLENGE" mini-game, animated React overlays for the portfolio content, a recruiter mode and a mobile fallback page. It targets ~60 FPS.
 
 ## Next Step
-Phase 6.B step 2 (MPFB base finishing) is committed locally: STOP and wait for Gatta's validation. After a yes, step 3 begins: foot height, foot sliding (turns first), ground sinking within ±1 cm with an automatic test, then a before/after video. No push.
+Phase 6.B items 1-2 (feet on the visible floor, top/bottom harmony) committed locally. Resume Phase 6: same style on the pause menu, options, in-game overlays, mini-game and the other recruiter screens. No push.
 
 ## Current Phase
 Phase 6 in progress (2026-12-16): 6.0 branding done, menu checkpoint done, waiting for review
@@ -131,7 +131,8 @@ Rendering plan: static geometry merged into ONE vertex-coloured toon mesh (+ lit
 - [x] Step 2: finish the MPFB base: face style 2, face lighting in the shader, clothes, sneakers, locks, budget 29.9k triangles, clips, legacy fallback, menu poses, captures, video
 - [x] Step 3 (widened to legs and feet, asked 2026-12-17): track width and knees from the hips, flat feet, idle stance, wider cargo, 29 cm sneakers with a thick white sole, foot locking (soles, heading, steps that land), lean without sinking, frame order, ±1 cm ground tests, 8 menu poses, before/after video, foot curves
 - [x] Posture and shot (asked 2026-12-18, items 3 and 4; items 1 and 2 never arrived): plumb-line diagnosis (findings.md), feet under the hips and spine tipped 3° forward in the idle stance, pose guard against the mixer's held keyframes (feet rising in the shot), full-body shot camera, gauge moved, posture and shot tests, before/after video
-- **Status:** in_progress
+- [x] Items 1 and 2 (asked 2026-12-18): soles on the visible floor (plaza slab, emblems, court paint) through an avatar-side floor lookup, tested in the real scene at 11 places; top and bottom harmonised (sleeve/cargo luminance 18.5 → 5.8, shoulders/thighs 1.25 → 1.11, one shadow colour and tint for every garment), plumb line unchanged, captures in docs/screenshots/phase-6/avatar-harmonie/
+- **Status:** complete
 
 ## Decisions Made
 | Decision | Rationale |
@@ -145,6 +146,8 @@ Rendering plan: static geometry merged into ONE vertex-coloured toon mesh (+ lit
 | Avatar path A: Blender headless (bpy scripts in tools/blender/) | Blender 5.3.1 installed and smoke-tested 2026-12-14 |
 | Face style 2 out of 3 (2026-12-17) | Style 1 has 4-5 tone patches (too realistic); style 3 flattens the nose and the eyes fill the lenses; style 2 keeps nose/lips and 2-3 tones |
 | Pose guard instead of switching the IK off during the shot (2026-12-18) | The feet rising came from IK edits accumulating on held keyframes (three.js skips unchanged values), not from the IK itself; the foot lock already lets go in the air |
+| Feet on the visible floor via an avatar-side lookup of the floor slabs (`world/surface.ts`), not by moving the colliders (2026-12-18) | Colliders stay at y=0 ("ne touche pas au monde"); the avatar rises at most 8 cm, smoothed, over the slab it stands on |
+| One cloth look for every garment (2026-12-18) | Same toon ramp, shadow colour, tint and rim on wool, sleeves, cargo and sneakers; only skin keeps its warm shadow |
 | Face lighting in the shader (fill from the camera, floor, hue lock), world untouched | A three.js light cannot target one object; the brief forbids touching the world |
 
 ## Errors Encountered

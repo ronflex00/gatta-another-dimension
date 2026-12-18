@@ -50,7 +50,7 @@ HEAD_SCALE = 1.08
 LOCK_COUNT = 60
 # The face in front of the ears (m from the front of the eyeballs, half width): kept at full resolution.
 FACE_FRONT = {"depth": 0.075, "half_width": 0.105}
-SHOULDER_ROUND = {"radius": 0.16, "push": 0.032, "smooth": 14}
+SHOULDER_ROUND = {"radius": 0.16, "push": 0.042, "smooth": 14}
 ARM_DOWN = 26  # degrees: MPFB's A-pose arms lowered toward a relaxed stance before the base is cached
 BUDGET = {"triangles": 30000, "bytes": 4 * 1024 * 1024}
 
@@ -65,10 +65,15 @@ DEFAULT_STYLE = 2
 SKIN = bc.SKIN
 LIPS = "#47271D"
 WOOL_FOLD = "#3A3A47"
-SLEEVE_FOLD = "#D8C9B5"
-CARGO = "#3E4036"
-CARGO_FOLD = "#2A2C24"
-CARGO_LIP = "#363830"
+# Top and bottom in one value range (2026-12-18): off-white sleeves instead of paper white, a dark olive
+# cargo light enough for its tones and folds to read at dusk (sleeve / cargo luminance ~5 instead of 18).
+SLEEVE = "#D3C4AE"
+RIB = "#DDD0BC"
+SLEEVE_FOLD = "#B3A28B"
+CARGO = "#575A46"
+CARGO_FOLD = "#3C3F31"
+CARGO_LIP = "#4B4E3D"
+CARGO_POCKET = "#4D503F"
 SNAP = "#C9C3B9"  # one step off METAL: the glasses frame and the snaps stay separate materials
 SHOE_STRIPE = "#EE3E43"
 # Streetwear sneaker for a 1.80 m young man: about 28.5 cm long (EU 44-45), a chunky 3.4 cm sole.
@@ -592,8 +597,9 @@ def fold_lines(J, jacket, cargo, ankle, hem_z):
 
 
 # Cargo volume: least distance (m) from the leg axis, by position along it (0 hip, 1 knee, 2 ankle).
-CARGO_RADIUS = ((0.15, 0.096), (0.6, 0.092), (1.0, 0.085), (1.5, 0.082), (2.0, 0.079))
+CARGO_RADIUS = ((0.15, 0.11), (0.6, 0.104), (1.0, 0.093), (1.5, 0.088), (2.0, 0.083))
 CARGO_EASE = 0.012  # m of ease over the skin wherever the leg is already thicker than the profile
+THIGH_EASE = 0.028  # m of ease at the top of the thigh, fading to CARGO_EASE by the knee: a fuller cargo there
 CARGO_DROP = 0.025  # m the hem comes down over the sneaker
 INSEAM = 0.01  # m: the two legs stay apart at the crotch
 
@@ -641,7 +647,8 @@ def amplify_cargo(ob, J, ankle):
         r = v.co - c
         if r.length < 1e-6 or w == 0:
             continue
-        want = max(r.length + CARGO_EASE, profile(u))
+        ease = CARGO_EASE + (THIGH_EASE - CARGO_EASE) * max(0.0, min(1.0, (1.0 - u) / 0.7))
+        want = max(r.length + ease, profile(u))
         p = c + r.normalized() * (r.length + (want - r.length) * w)
         if side * p.x < INSEAM:
             p.x = side * INSEAM
@@ -719,7 +726,7 @@ def dress(body, weights, J, style):
 
     def jacket_offset(i, p, n):
         if is_sleeve(i):
-            return 0.019
+            return 0.014
         if p.z < hem_z + 0.07:
             return 0.024 - 0.004 * max(0.0, (hem_z + 0.07 - p.z) / 0.07)  # blouses into the hem rib
         if p.z > neck_z - 0.03 and abs(p.x) < 0.1:
@@ -728,7 +735,7 @@ def dress(body, weights, J, style):
 
     def jacket_mat(c, ids):
         if sum(is_sleeve(i) for i in ids) * 2 > len(ids):
-            return ("top_sleeve", ba.CREAM)
+            return ("top_sleeve", SLEEVE)
         return ("varsity_wool", ba.INK)
 
     def cargo_offset(i, p, n):
@@ -744,7 +751,7 @@ def dress(body, weights, J, style):
         if p.z > hem_z - 0.015:
             return 0.015
         if top.startswith("UpperLeg"):
-            return 0.014 if inner else 0.04
+            return 0.014 if inner else 0.046
         return 0.012 if p.z < hip_z - 0.03 else 0.02
 
     jk = bc.shell(body, "Top_Varsity", jacket, jacket_offset, jacket_mat, smooth=5)
@@ -776,7 +783,7 @@ def dress(body, weights, J, style):
     stack_folds(cg, J, ankle)
 
     body_bvh = bc.bvh_from([body])
-    rib_m, stripe_m = ba.mat("rib_cream", ba.CREAM), ba.mat("yellow", ba.YELLOW)
+    rib_m, stripe_m = ba.mat("rib_cream", RIB), ba.mat("yellow", ba.YELLOW)
     extra = []
     for ring in boundary_loops(jk):
         c = sum(ring, Vector()) / len(ring)
@@ -830,7 +837,7 @@ def details(J, jacket, cargo, shoe_fit, ankle, neck_z, hem_z):
     dg = bpy.context.evaluated_depsgraph_get()
     jb, cb = BVHTree.FromObject(jacket, dg), BVHTree.FromObject(cargo, dg)
     red = ba.mat("top_red", "#EF3E43")  # one step off RED: the optimizer would merge it with the lens glint
-    pocket = ba.mat("bottom_cargo_pocket", "#383A31")
+    pocket = ba.mat("bottom_cargo_pocket", CARGO_POCKET)
     c = J["Chest"][0].lerp(J["Chest"][1], 0.55) + Vector((0.075, 0, 0))
     hit = jb.ray_cast(Vector((c.x, -1, c.z)), Vector((0, 1, 0)))
     if hit[0] is not None:

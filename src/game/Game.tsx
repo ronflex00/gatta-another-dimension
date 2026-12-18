@@ -1,3 +1,4 @@
+import { Raycaster } from 'three'
 import { Canvas, useFrame, useThree } from '@react-three/fiber'
 import { Physics } from '@react-three/rapier'
 import { Suspense, useEffect, useRef } from 'react'
@@ -26,7 +27,7 @@ function DebugHandle() {
   const { gl, scene, camera } = useThree()
   useEffect(() => {
     if (!new URLSearchParams(window.location.search).has('debug')) return
-    Object.assign(window, { __gatta: { renderer: gl, scene, camera, playerState, orbit, zones, shots: { runtime: shotRuntime, avatar: avatarLink, camera: shotCamera, store: useShots, settings: useSettings } } })
+    Object.assign(window, { __gatta: { renderer: gl, scene, camera, Raycaster, playerState, orbit, zones, shots: { runtime: shotRuntime, avatar: avatarLink, camera: shotCamera, store: useShots, settings: useSettings } } })
   }, [gl, scene, camera])
   return null
 }

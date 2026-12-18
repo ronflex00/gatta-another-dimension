@@ -306,3 +306,17 @@
 - Measured: offline render peak −2 dBFS at gain 0.45 → level lowered to 0.3. Live in Chromium: street −24.9 dB RMS,
   court −24.3 dB (court weight 1), pause −34.1 dB, recruiter silent, no console error.
 - Not heard by me: `docs/screenshots/phase-6/musique/groove-rue-puis-terrain.mp3` (street then court) is for Gatta's ear.
+
+## Session: 2026-12-18 (Phase 6 — capsule sinking, root cause)
+- Root cause: Rapier's shape casts against a box are off by a tolerance that grows with the box (33.8 mm on the
+  240 m ground box, 10.8 mm on a 60 m sidewalk, 0.31 mm on a 2 m tile, 0 on a half-space). The character
+  controller places the capsule with them. The 1 m/s downward push was not the cause (findings.md corrected).
+- Fix: ground = half-space (`GroundPlane` in City.tsx), sidewalk steps cut into ≤ 2 m tiles (`physicsGround`,
+  `tileRect`); `stepPlayer` sets the grounded capsule on the exact ground read from the colliders
+  (`groundSupport.restHeight`), between its previous height and the controller's (± 1 cm).
+- Tests: `groundSupport.test.ts` (8, incl. rotation sign checked by mutation), `controllerStep.test.ts` now on the
+  game's layout + « capsule on the ground » (walk/run on road, onto, along and off a sidewalk, stops; < 2 mm),
+  red first (19.8 / 16.5 mm); `ground.test.ts` (+3); e2e `capsule-ground.spec.ts` (0.00 mm in game; red on the
+  old code, −20.3 mm). tsc OK, vitest 561/561, build OK, e2e 14/14.
+- Avatar rise at rest now = visible floor thickness only: sidewalk 0, road 10, alley 15, court 26, disc 35 mm (max;
+  ceiling 80). Measures: `docs/screenshots/phase-6/capsule/mesures.json`.

@@ -11,7 +11,8 @@ import { orbit } from '../camera/orbit'
 import { intentFromCodes, pressedKeys, type MoveIntent } from '../input/keymap'
 import { nearestZone, type Zone } from '../interaction/zones'
 import { TURN_RATE, dampAngle, facingYaw } from './movement'
-import { stepPlayer } from './controllerStep'
+import { CONTROLLER_OFFSET, stepPlayer } from './controllerStep'
+import { restHeight } from './groundSupport'
 import { courtWeight, musicLink } from '../../audio/music'
 import { FRAME_ORDER } from '../frameOrder'
 import { SPAWN, playerState } from './playerState'
@@ -35,9 +36,6 @@ function pointOfInterest(px: number, pz: number, zones: readonly Zone[]) {
   return best ? { x: best.x, y: best.id === 'ball' ? 0.3 : 1.7, z: best.z } : null
 }
 
-/** Gap the character controller keeps between the capsule and the ground (m); the avatar's feet
- * are lowered by it so that they touch the floor. */
-export const CONTROLLER_OFFSET = 0.02
 
 export function Player({ zones }: { zones: readonly Zone[] }) {
   const body = useRef<RapierRigidBody>(null)
@@ -76,7 +74,7 @@ export function Player({ zones }: { zones: readonly Zone[] }) {
       playerState.verticalSpeed = 0
       return
     }
-    stepPlayer(controller, col, b, playerState, intent, orbit.yaw, dt)
+    stepPlayer(controller, col, b, playerState, intent, orbit.yaw, dt, (x, z, below, above) => restHeight(w, x, z, below, above, CAPSULE_RADIUS, col))
   })
 
   // Render rate: read the interpolated transform, face the motion, detect nearby zones (before the avatar

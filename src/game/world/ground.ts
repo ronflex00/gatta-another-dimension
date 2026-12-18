@@ -117,7 +117,41 @@ export function groundParts(walkables: readonly Walkable[]): Part[] {
   return parts
 }
 
-/** Collision boxes for the raised sidewalks (the controller steps up onto them). */
+/** Footprints of the raised sidewalks (the controller steps up onto them). */
 export function sidewalkSteps(walkables: readonly Walkable[]): { rect: Rect; height: number }[] {
   return walkables.filter((w) => w.surface === 'road').flatMap((w) => streetBands(w).walks.map((r) => ({ rect: r, height: SIDEWALK_TOP })))
+}
+
+/** A static box the player walks on, between two heights. */
+export interface GroundBox { rect: Rect; bottom: number; top: number }
+
+/**
+ * Largest side (m) of a walking-surface collider. Rapier answers the controller's shape casts against a
+ * box within a tolerance that grows with the box: 0.3 mm for 2 m, 11 mm for a 60 m sidewalk, 34 mm for
+ * the 240 m ground slab. The controller then leaves the capsule up to 2 cm inside the ground, or above it.
+ */
+export const COLLIDER_TILE = 2
+
+/** Cuts a rectangle into tiles no larger than `tile` on each side, covering it exactly. */
+export function tileRect(r: Rect, tile = COLLIDER_TILE): Rect[] {
+  const nx = Math.ceil((r.x1 - r.x0) / tile - 1e-9)
+  const nz = Math.ceil((r.z1 - r.z0) / tile - 1e-9)
+  const out: Rect[] = []
+  for (let i = 0; i < nx; i++) {
+    for (let j = 0; j < nz; j++) {
+      out.push(rect(r.x0 + ((r.x1 - r.x0) * i) / nx, r.z0 + ((r.z1 - r.z0) * j) / nz, r.x0 + ((r.x1 - r.x0) * (i + 1)) / nx, r.z0 + ((r.z1 - r.z0) * (j + 1)) / nz))
+    }
+  }
+  return out
+}
+
+/**
+ * The colliders of the walking surfaces. The ground is a plane at y = 0 (exact for any cast, where a box
+ * that size is not), and the sidewalk steps are tiles of at most COLLIDER_TILE.
+ */
+export function physicsGround(walkables: readonly Walkable[]): { plane: boolean; boxes: GroundBox[] } {
+  return {
+    plane: true,
+    boxes: sidewalkSteps(walkables).flatMap((s) => tileRect(s.rect).map((t) => ({ rect: t, bottom: 0, top: s.height }))),
+  }
 }

@@ -1,0 +1,14 @@
+{
+  "date": "2026-12-18",
+  "source": "e2e/capsule-ground.spec.ts (build de production, Chromium SwiftShader) et controllerStep.test.ts (Rapier seul)",
+  "ecart_a_la_marge_mm": {
+    "avant": { "route_en_mouvement": [-20.32, 0.10], "trottoir_en_mouvement": [-16.37, 0.93], "route_arrete": [-18.78, -3.09], "trottoir_arrete": [-0.08, 0.02] },
+    "apres": { "route_en_mouvement": [0.0, 0.0], "trottoir_en_mouvement": [0.0, 0.0], "route_arrete": [0.0, 0.0], "trottoir_arrete": [0.0, 0.0] }
+  },
+  "rehausse_avatar_mm": {
+    "avant_max_rue": 30.34,
+    "apres_a_l_arret": { "trottoir": 0, "route": 10, "parking_terrain": 10, "ruelle_est": 15, "terrain": 26, "disque_jaune": 35 },
+    "plafond": 80
+  },
+  "erreur_lancer_capsule_mm": { "boite_240m": 33.8, "trimesh_240m": 33.05, "boite_40m": 5.9, "trottoir_60x8m": 10.79, "tuile_6m": 0.66, "tuile_2x2m": 0.31, "demi_espace": 0.0 }
+}

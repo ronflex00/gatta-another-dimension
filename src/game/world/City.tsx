@@ -1,4 +1,4 @@
-import { CuboidCollider, RigidBody } from '@react-three/rapier'
+import { CuboidCollider, RigidBody, useRapier } from '@react-three/rapier'
 import { useEffect, useMemo } from 'react'
 import type { BufferGeometry } from 'three'
 import { colors } from '../../design/tokens'
@@ -11,7 +11,7 @@ import { Decals } from './Decals'
 import { groundSurfaceAt } from './surface'
 import { playerState } from '../player/playerState'
 import { buildings, walkables, zones } from './district'
-import { groundParts, sidewalkSteps } from './ground'
+import { groundParts, physicsGround } from './ground'
 import { cityMaterials } from './materials'
 import { mergeParts } from './mergeParts'
 import { Props } from './Props'
@@ -29,6 +29,19 @@ function Layers({ geos, cast }: { geos: Map<Layer, BufferGeometry>; cast: boolea
   )
 }
 
+/**
+ * The ground: a plane at y = 0. @react-three/rapier has no component for it, so it is made in the world
+ * directly. A plane is exact for every cast, where Rapier answered the 240 m ground box within 3 cm.
+ */
+function GroundPlane() {
+  const { world, rapier } = useRapier()
+  useEffect(() => {
+    const c = world.createCollider(new rapier.ColliderDesc(new rapier.HalfSpace({ x: 0, y: 1, z: 0 })))
+    return () => world.removeCollider(c, false)
+  }, [world, rapier])
+  return null
+}
+
 /** The "Urban Rebellion" district: merged static buildings and ground, plus their colliders. */
 export function City() {
   useEffect(() => {
@@ -39,7 +52,7 @@ export function City() {
     city: mergeParts([...buildings.flatMap((b) => buildingParts(b, publicSpans(b, walkables))), ...courtLotParts(), ...courtParts(), ...personalParts()]),
     ground: mergeParts(groundParts(walkables)),
   }), [])
-  const steps = useMemo(() => sidewalkSteps(walkables), [])
+  const walking = useMemo(() => physicsGround(walkables), [])
 
   return (
     <group name="City">
@@ -51,8 +64,8 @@ export function City() {
       <Personal />
       <Court />
 
+      {walking.plane && <GroundPlane />}
       <RigidBody type="fixed" colliders={false}>
-        <CuboidCollider args={[120, 0.5, 120]} position={[0, -0.5, -30]} />
         {buildings.map((b) => {
           const r = b.rect
           return (
@@ -70,9 +83,9 @@ export function City() {
           <CuboidCollider key={`${f.id}-${i}`} args={[(c.rect.x1 - c.rect.x0) / 2, c.height / 2, (c.rect.z1 - c.rect.z0) / 2]}
             position={[(c.rect.x0 + c.rect.x1) / 2, c.height / 2, (c.rect.z0 + c.rect.z1) / 2]} />
         )))}
-        {steps.map((s, i) => (
-          <CuboidCollider key={i} args={[(s.rect.x1 - s.rect.x0) / 2, s.height / 2, (s.rect.z1 - s.rect.z0) / 2]}
-            position={[(s.rect.x0 + s.rect.x1) / 2, s.height / 2, (s.rect.z0 + s.rect.z1) / 2]} />
+        {walking.boxes.map((b, i) => (
+          <CuboidCollider key={`walk-${i}`} args={[(b.rect.x1 - b.rect.x0) / 2, (b.top - b.bottom) / 2, (b.rect.z1 - b.rect.z0) / 2]}
+            position={[(b.rect.x0 + b.rect.x1) / 2, (b.top + b.bottom) / 2, (b.rect.z0 + b.rect.z1) / 2]} />
         ))}
       </RigidBody>
 

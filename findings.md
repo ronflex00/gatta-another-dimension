@@ -441,7 +441,8 @@ droite.
 ### Cause : la capsule physique, pas la pose des pieds
 - Pendant la marche, le pas physique pousse la capsule vers le bas à 1 m/s à chaque pas, pour la garder au sol.
   Le contrôleur de Rapier la laisse alors entrer dans sa marge (2 cm), voire dans le sol : sur la place, elle
-  descend à y = −0,023 au lieu de +0,020.
+  descend à y = −0,023 au lieu de +0,020. *(Corrigé le 2026-12-18 : la poussée n'en est pas la cause, voir
+  « Enfoncement de la capsule : cause racine » plus bas.)*
 - À l'arrêt, la poussée continue. Rapier ressort la capsule d'environ 0,1 mm par pas (6 mm/s). En haut de cette
   remontée, il résout le contact par des sauts latéraux de 5 à 8 mm, soit des pics de vitesse de 0,4 à
   0,5 m/s sans aucune entrée.
@@ -485,4 +486,78 @@ droite.
   - la respiration et le transfert de poids restent : 29 mm aux hanches, 50 à 63 mm à la tête.
 - Limite : après une marche, la capsule peut rester jusqu'à 2 cm plus bas que sa marge. C'était déjà le cas
   pendant la marche, et la rehausse le compense. Sur le disque jaune, cela fait 7,8 cm de rehausse, pour un
-  plafond `RISE_MAX` de 8 cm.
+  plafond `RISE_MAX` de 8 cm. *(Corrigé le 2026-12-18, voir la section suivante.)*
+
+## Enfoncement de la capsule : cause racine (2026-12-18)
+
+### Symptôme
+- Après une marche, la capsule restait jusqu'à 2 cm plus bas que sa marge de 2 cm, voire dans le sol. La
+  rehausse de l'avatar compensait : jusqu'à 7,8 cm sur le disque jaune, pour un plafond de 8 cm.
+- Mesuré en jeu sur l'ancien code (`e2e/capsule-ground.spec.ts`, rue principale) : −20,3 mm en marchant sur la
+  route, −16,4 mm sur le trottoir, −18,8 mm arrêté sur la route. Rehausse jusqu'à 30 mm sur l'asphalte, qui
+  n'est épais que de 10 mm.
+
+### Ce n'était pas la poussée de 1 m/s
+- L'explication de la section précédente était fausse. Les tests en Rapier seul (Node, mêmes réglages) :
+  - sans autostep ni snap-to-ground, la hauteur varie quand même de 7,5 à 37 mm ;
+  - une version qui ne laisse au contrôleur que le déplacement horizontal et pose la capsule par un lancer
+    de capsule vers le bas montre encore des écarts de +40 mm.
+- Ce lancer de capsule, mesuré seul à des hauteurs connues, répond faux. À 50 mm du sol, il donne 39,2 mm ;
+  à 20 mm, il donne 1,2 mm.
+
+### Cause : la tolérance des lancers de forme de Rapier croît avec la taille de la boîte
+- Erreur maximale d'un lancer de capsule vers le bas, sur 400 à 600 positions :
+
+  | Sol | Erreur max |
+  |---|---|
+  | Boîte de 240 m (l'ancien sol) | 33,8 mm |
+  | Trimesh de 240 m | 33,1 mm |
+  | Boîte de 40 m | 5,9 mm |
+  | Trottoir de 60 m × 8 m | 10,8 mm |
+  | Tuile de 6 m | 0,66 mm |
+  | Tuile de 2 m × 2 m | 0,31 mm |
+  | Demi-espace (plan) | 0,000 mm |
+
+- Une sphère donne la même erreur que la capsule : c'est la boîte qui compte, pas la forme lancée. Les
+  lancers de rayon, eux, sont exacts.
+- Le contrôleur de personnage de Rapier pose la capsule avec ces mêmes lancers. Sur la boîte de sol de
+  240 m, il la laissait jusqu'à 34 mm trop bas ou trop haut.
+
+### Correctif
+- **Sol** (`physicsGround`, `src/game/world/ground.ts`) :
+  - le sol est un demi-espace à y = 0, exact pour tous les lancers. @react-three/rapier n'a pas de composant
+    pour ce type de collider : `GroundPlane` le crée dans le monde (`City.tsx`) ;
+  - les trottoirs sont découpés en tuiles d'au plus 2 m (`tileRect`, 128 colliders au lieu de 4).
+- **Pose exacte** (`restHeight`, `src/game/player/groundSupport.ts`) :
+  - même sur ces tuiles, le contrôleur soulève parfois la capsule d'un coup, de 1 à 4 mm, puis de 25 mm une
+    fois qu'on la corrige, et la rabaisse à l'image suivante ;
+  - au sol, `stepPlayer` relit donc le sol exact entre la hauteur précédente et celle que propose le
+    contrôleur (± 1 cm) et pose la capsule dessus. La lecture se fait sur les colliders eux-mêmes : plan,
+    boîtes debout tournées autour de y, et sphère qui roule sur l'arête d'un trottoir.
+  - Hors de cette fourchette (chute réelle) ou sur une forme qu'on ne sait pas lire, le contrôleur garde la
+    main.
+- La poussée de 1 m/s reste nécessaire. Sans elle, la capsule flotte en bas des trottoirs (48 à 86 mm en
+  simulation), parce que le contrôleur la croit encore au sol.
+
+### Résultat
+- Tests unitaires avec Rapier, sur le vrai tracé (`controllerStep.test.ts`, « capsule on the ground ») :
+  - marche et course sur la route, sur le trottoir et le long du trottoir, avec un arrêt à chaque fois ;
+  - écart à la marge sous 2 mm ;
+  - les tests restent verts quelle que soit la taille des tuiles (1 m, 1,5 m, 2 m, 100 m), parce que la
+    pose exacte ne dépend plus de la précision de Rapier ;
+  - le test a d'abord échoué sur l'ancien code : 19,8 mm en marchant, 16,5 mm en courant.
+- En jeu (`e2e/capsule-ground.spec.ts`, build de production) :
+  - 0,00 mm sur la route et le trottoir, en marche, en course et à l'arrêt ;
+  - le même test échoue sur l'ancien code (−20,3 mm).
+- Rehausse de l'avatar à l'arrêt : elle ne compense plus que l'épaisseur du sol visible :
+
+  | Endroit | Rehausse |
+  |---|---|
+  | Trottoir | 0 mm |
+  | Route et parking | 10 mm |
+  | Ruelle | 15 mm |
+  | Terrain | 26 mm |
+  | Disque jaune | 35 mm (maximum) |
+
+  Elle reste donc à 45 mm du plafond de 8 cm.
+- Les tests idle, pieds au sol, glissement et aplomb restent verts.

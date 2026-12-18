@@ -320,3 +320,21 @@
   old code, −20.3 mm). tsc OK, vitest 561/561, build OK, e2e 14/14.
 - Avatar rise at rest now = visible floor thickness only: sidewalk 0, road 10, alley 15, court 26, disc 35 mm (max;
   ceiling 80). Measures: `docs/screenshots/phase-6/capsule/mesures.json`.
+
+## Session: 2026-12-18 (Phase 6 — end of the programme)
+- Bundle (commit 5dceceb): 5 SHOTS HUD no longer imports three (`shotInput.ts`, `avatarClips.ts`); 3D vendors in
+  vendor-three / vendor-r3f / vendor-rapier (`includeDependenciesRecursively: false`); `world-chunks.json` emitted
+  for the loader. Main chunk 759.6 → 380 kB (gzip 227 → 126 kB). `bundle.test.ts` red first (2 chains).
+- Loading (b1f68dc): `worldLoader` streams chunks + avatar GLB, `useLoading` weights 90/5/5, `LoadingScreen`
+  progressbar. 8 Mbps: 0 → 90 % in 2.1 s, ready 8.7 s (SwiftShader). Captures `phase-6/chargement/`.
+- Quality hitch (b1f68dc): `precompileQualities` + `needsPrecompile` (quality.test.ts +6, red first). Auto drop to
+  low: 22 programs / 30 materials compiled before, 0 after (3/3 runs). First version ran once and missed the avatar
+  and the signs, which mount later (2 runs out of 3 still compiled 13): re-run when new programs appear in auto.
+  `phase-6/qualite/mesures.json`. Frame times under SwiftShader (≈ 180 ms) too noisy to give a ms figure.
+- AimShot (2cb860c): set point +3 cm up, +3 cm to the shooting side, guide hand on the ball's side, guide elbow
+  back. Face visible from the front; at three-quarter still partly covered. Two iterations, renders compared.
+- SEO / favicon / OG (d58a606): `public/og-image.png` from an in-game frame + `tools/og/og.html`.
+- Browsers (d47cc1a): `playwright.browsers.config.ts`, Chrome 147.0.7727.137 + Firefox 162.0, 4/4. Edge: not installed.
+- Lighthouse 13.9.0 (f3ed806): recruiter mobile 80 (CLS 0.312, web fonts) → 97/98/97 after font preloads (CLS 0);
+  desktop 100. Reports `phase-6/lighthouse/`.
+- Checks: tsc OK, vitest 587/587, build OK, e2e 14/14 (before the font preload commit; re-run after the review).

@@ -4,7 +4,7 @@
 A desktop browser 3D portfolio. It is an original anime/cel-shaded urban district, explored in third person by a code-generated avatar of Gatta. It has a GATTA STREETBALL court with a "5 SHOTS CHALLENGE" mini-game, animated React overlays for the portfolio content, a recruiter mode and a mobile fallback page. It targets ~60 FPS.
 
 ## Next Step
-Phase 6: first-launch controls help (shown once in the street, dismissable, reopenable from the pause), then the procedural music (its volume slider joins the options). No push.
+Phase 6 end: global code review (requesting-code-review), fixes, finishing-a-development-branch without push, then STOP with the report and the pre-launch list. Phase 7 (skate) only after Gatta validates Phase 6.
 
 ## Current Phase
 Phase 6 in progress (2026-12-16): 6.0 branding done, menu checkpoint done, waiting for review
@@ -110,9 +110,14 @@ Rendering plan: static geometry merged into ONE vertex-coloured toon mesh (+ lit
 - [x] Idle regression (asked 2026-12-18): the body crept and stepped on its own after a stop; cause in the physics step (findings.md), body at rest no longer moved by the controller, floor cached under planted feet, Rapier unit test + e2e 20 s idle at 3 places, curves and video in docs/screenshots/phase-6/avatar-idle/
 - [x] First-launch controls help (2026-12-18): card in the street on the first visit (Enter or « C'est parti », remembered per browser), « Aide aux commandes » in the pause reopens it, one controls list shared with the pause; captures in docs/screenshots/phase-6/aide/
 - [x] Original procedural music (Web Audio), variation near the court, autoplay-safe start (2026-12-18): 86 bpm groove in F minor, court layer by distance, level per app phase, « Musique » slider in the options; offline render and spectrogram in docs/screenshots/phase-6/musique/
-- [ ] Loading screen with real progress
-- [ ] Bundle reduction (note: three.js code already sits in the main chunk, 754 kB before the music), browsers, Lighthouse on recruiter mode, SEO/OG/favicon
-- [ ] AimShot face, low-quality hitch
+- [x] Capsule sinking, root cause (2026-12-18, commit 3f90165): inexact Rapier casts on large boxes; half-space ground, ≤ 2 m sidewalk tiles, exact resting height; < 2 mm walking, running, stopped, on sidewalks
+- [x] Loading screen with real progress (2026-12-18): streamed chunks + avatar GLB bytes, physics, first frames; only goes up; HUD waits for it
+- [x] Bundle reduction (2026-12-18): main chunk 759.6 → 380 kB (gzip 227 → 126 kB), 3D vendors in their own chunks, static-import guard test; recruiter mode downloads no 3D code
+- [x] Browsers (2026-12-18): Chrome 147 stable and Firefox 162, 4/4 (`npm run test:browsers`); Edge not installed here, to check by hand
+- [x] Lighthouse on recruiter mode (2026-12-18): mobile 80 → 97-98 after preloading the first-paint fonts (CLS 0.31 → 0), desktop 100; a11y / best practices / SEO 100
+- [x] SEO tags, favicon, Open Graph image (2026-12-18); absolute og:image / canonical wait for the domain
+- [x] AimShot face (2026-12-18): visible from the front, partly covered at three-quarter
+- [x] Low-quality hitch (2026-12-18): other quality's shaders precompiled; the auto drop compiles 0 programs (was 22)
 - [ ] Final measures, code review, finish branch (no push)
 - **Status:** in_progress
 

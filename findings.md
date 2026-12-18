@@ -561,3 +561,17 @@ droite.
 
   Elle reste donc à 45 mm du plafond de 8 cm.
 - Les tests idle, pieds au sol, glissement et aplomb restent verts.
+
+## Phase 6 end (2026-12-18)
+- **Shader hitch on a quality switch.** Turning a SpotLight's `visible` off changes the light count, which is part
+  of every lit material's program key: three builds new programs on the next frame. three keeps each material's
+  programs in a Map by cache key, so `renderer.compile(scene, camera)` with the other light set (compile walks
+  `traverseVisible` for lights and every object for materials) prepares them. Objects mounted later (GLB avatar,
+  canvas decals after `document.fonts.load`) need another compile.
+- **CLS from web fonts.** Fontsource fonts are referenced from the CSS, so the browser asks for them only after
+  the CSS is parsed; the SPA paints first with fallbacks. Preloading the 6 latin woff2 used at first paint
+  removed the shift (0.312 → 0). Other subsets stay on demand (unicode-range).
+- **Rolldown groups** pull a group's dependencies into it by default (React ended up in vendor-r3f and main
+  imported it): `includeDependenciesRecursively: false`.
+- **Playwright `channel: 'chrome'`** reports `browserName` "chromium": name files after the project.
+- **Lighthouse 13** adds an « agentic browsing » category (llms.txt, ARD manifest): 50 on recruiter mode, not in scope.

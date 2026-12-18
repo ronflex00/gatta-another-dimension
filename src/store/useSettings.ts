@@ -7,7 +7,7 @@ export const VOLUME_KEY = 'gatta.audio.volume.v1'
 export const LOOK_KEY = 'gatta.look.v1'
 
 /** Defaults of the options screen (quality 'auto', sound on and full motion are the other defaults). */
-export const DEFAULTS = { masterVolume: 1, sfxVolume: 1, sensitivity: 1, invertY: false } as const
+export const DEFAULTS = { masterVolume: 1, sfxVolume: 1, musicVolume: 0.7, sensitivity: 1, invertY: false } as const
 export const SENSITIVITY_RANGE = [0.25, 2] as const
 
 const clamp = (v: number, min: number, max: number) => (Number.isFinite(v) ? Math.min(max, Math.max(min, v)) : min)
@@ -63,6 +63,7 @@ function loadOptions() {
   return {
     masterVolume: num(vol, 'master', DEFAULTS.masterVolume, 0, 1),
     sfxVolume: num(vol, 'sfx', DEFAULTS.sfxVolume, 0, 1),
+    musicVolume: num(vol, 'music', DEFAULTS.musicVolume, 0, 1),
     sensitivity: num(look, 'sensitivity', DEFAULTS.sensitivity, ...SENSITIVITY_RANGE),
     invertY: look.invertY === true,
   }
@@ -77,6 +78,7 @@ interface Settings {
   reduceMotion: boolean
   masterVolume: number
   sfxVolume: number
+  musicVolume: number
   /** Mouse look multiplier (1 = the tuned default). */
   sensitivity: number
   invertY: boolean
@@ -85,7 +87,7 @@ interface Settings {
   setAutoLow: () => void
   toggleMute: () => void
   setReduceMotion: (on: boolean) => void
-  setVolume: (kind: 'master' | 'sfx', v: number) => void
+  setVolume: (kind: 'master' | 'sfx' | 'music', v: number) => void
   setSensitivity: (v: number) => void
   setInvertY: (on: boolean) => void
   /** Every option back to its default (and stored). */
@@ -115,8 +117,9 @@ export const useSettings = create<Settings>()((set, get) => ({
     set({ reduceMotion: on })
   },
   setVolume: (kind, v) => {
-    set(kind === 'master' ? { masterVolume: clamp(v, 0, 1) } : { sfxVolume: clamp(v, 0, 1) })
-    saveJson(VOLUME_KEY, { master: get().masterVolume, sfx: get().sfxVolume })
+    const key = kind === 'master' ? 'masterVolume' : kind === 'sfx' ? 'sfxVolume' : 'musicVolume'
+    set({ [key]: clamp(v, 0, 1) })
+    saveJson(VOLUME_KEY, { master: get().masterVolume, sfx: get().sfxVolume, music: get().musicVolume })
   },
   setSensitivity: (v) => {
     set({ sensitivity: clamp(v, ...SENSITIVITY_RANGE) })
@@ -133,6 +136,7 @@ export const useSettings = create<Settings>()((set, get) => ({
     if (st.muted) st.toggleMute()
     st.setVolume('master', DEFAULTS.masterVolume)
     st.setVolume('sfx', DEFAULTS.sfxVolume)
+    st.setVolume('music', DEFAULTS.musicVolume)
     st.setInvertY(DEFAULTS.invertY)
     st.setSensitivity(DEFAULTS.sensitivity)
   },

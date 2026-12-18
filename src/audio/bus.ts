@@ -9,16 +9,21 @@ export interface Bus {
   ctx: AudioContext
   master: GainNode
   sfx: GainNode
+  /** music group: the procedural street groove (music.ts) */
+  music: GainNode
 }
 
 let bus: Bus | null = null
 
 /** SFX group level at full volume (headroom under the master). */
 const SFX_LEVEL = 0.8
+/** Music group level at full volume: a bed under the effects, never over them. */
+const MUSIC_LEVEL = 0.3
 
 /** Gains of the bus for the current settings: mute and the two volume sliders. */
-export function busGains(s: { muted: boolean; masterVolume: number; sfxVolume: number }): { master: number; sfx: number } {
-  return { master: s.muted ? 0 : s.masterVolume, sfx: Math.round(SFX_LEVEL * s.sfxVolume * 1000) / 1000 }
+export function busGains(s: { muted: boolean; masterVolume: number; sfxVolume: number; musicVolume: number }): { master: number; sfx: number; music: number } {
+  const r = (v: number) => Math.round(v * 1000) / 1000
+  return { master: s.muted ? 0 : s.masterVolume, sfx: r(SFX_LEVEL * s.sfxVolume), music: r(MUSIC_LEVEL * s.musicVolume) }
 }
 
 export function getBus(): Bus | null {
@@ -39,12 +44,16 @@ export function getBus(): Bus | null {
     const sfx = ctx.createGain()
     sfx.gain.value = g.sfx
     sfx.connect(master)
-    bus = { ctx, master, sfx }
+    const music = ctx.createGain()
+    music.gain.value = g.music
+    music.connect(master)
+    bus = { ctx, master, sfx, music }
     useSettings.subscribe((s) => {
       if (!bus) return
       const next = busGains(s)
       bus.master.gain.setTargetAtTime(next.master, bus.ctx.currentTime, 0.03)
       bus.sfx.gain.setTargetAtTime(next.sfx, bus.ctx.currentTime, 0.03)
+      bus.music.gain.setTargetAtTime(next.music, bus.ctx.currentTime, 0.03)
     })
     return bus
   } catch {

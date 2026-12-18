@@ -109,9 +109,9 @@ Rendering plan: static geometry merged into ONE vertex-coloured toon mesh (+ lit
 - [x] Options menu (quality, master and effects volumes, mute, mouse sensitivity, invert Y, reduce motion) from the pause and from recruiter mode, stored per browser (2026-12-18)
 - [x] Idle regression (asked 2026-12-18): the body crept and stepped on its own after a stop; cause in the physics step (findings.md), body at rest no longer moved by the controller, floor cached under planted feet, Rapier unit test + e2e 20 s idle at 3 places, curves and video in docs/screenshots/phase-6/avatar-idle/
 - [x] First-launch controls help (2026-12-18): card in the street on the first visit (Enter or « C'est parti », remembered per browser), « Aide aux commandes » in the pause reopens it, one controls list shared with the pause; captures in docs/screenshots/phase-6/aide/
-- [ ] Original procedural music (Web Audio), variation near the court, autoplay-safe start
+- [x] Original procedural music (Web Audio), variation near the court, autoplay-safe start (2026-12-18): 86 bpm groove in F minor, court layer by distance, level per app phase, « Musique » slider in the options; offline render and spectrogram in docs/screenshots/phase-6/musique/
 - [ ] Loading screen with real progress
-- [ ] Bundle reduction, browsers, Lighthouse on recruiter mode, SEO/OG/favicon
+- [ ] Bundle reduction (note: three.js code already sits in the main chunk, 754 kB before the music), browsers, Lighthouse on recruiter mode, SEO/OG/favicon
 - [ ] AimShot face, low-quality hitch
 - [ ] Final measures, code review, finish branch (no push)
 - **Status:** in_progress

@@ -102,6 +102,7 @@ export function OptionsDialog({ onClose }: { onClose: () => void }) {
             <h3 id="opt-sound" className="ucard__title">Son</h3>
             <Slider label="Volume général" value={pct(s.masterVolume)} min={0} max={100} step={5} onChange={(v) => s.setVolume('master', v / 100)} />
             <Slider label="Effets sonores" value={pct(s.sfxVolume)} min={0} max={100} step={5} onChange={(v) => s.setVolume('sfx', v / 100)} />
+            <Slider label="Musique" value={pct(s.musicVolume)} min={0} max={100} step={5} onChange={(v) => s.setVolume('music', v / 100)} />
             <Toggle label="Couper le son (M)" checked={s.muted} onChange={(on) => on !== s.muted && s.toggleMute()} />
           </section>
 

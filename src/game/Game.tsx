@@ -18,6 +18,8 @@ import { Atmosphere } from './world/Atmosphere'
 import { City } from './world/City'
 import { FRAME_ORDER } from './frameOrder'
 import { zones } from './world/district'
+import { getBus } from '../audio/bus'
+import { musicLink } from '../audio/music'
 
 // Start streaming the avatar as soon as the 3D chunk arrives (the intro is still on screen).
 preloadAvatar()
@@ -27,7 +29,7 @@ function DebugHandle() {
   const { gl, scene, camera } = useThree()
   useEffect(() => {
     if (!new URLSearchParams(window.location.search).has('debug')) return
-    Object.assign(window, { __gatta: { renderer: gl, scene, camera, Raycaster, playerState, orbit, zones, shots: { runtime: shotRuntime, avatar: avatarLink, camera: shotCamera, store: useShots, settings: useSettings } } })
+    Object.assign(window, { __gatta: { renderer: gl, scene, camera, Raycaster, playerState, orbit, zones, shots: { runtime: shotRuntime, avatar: avatarLink, camera: shotCamera, store: useShots, settings: useSettings }, audio: { getBus, musicLink } } })
   }, [gl, scene, camera])
   return null
 }

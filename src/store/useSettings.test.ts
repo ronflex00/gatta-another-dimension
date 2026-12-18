@@ -37,9 +37,11 @@ describe('settings store', () => {
   it('persists the volumes, clamped to 0..1', () => {
     useSettings.getState().setVolume('master', 1.4)
     useSettings.getState().setVolume('sfx', -0.2)
+    useSettings.getState().setVolume('music', 0.35)
     expect(useSettings.getState().masterVolume).toBe(1)
     expect(useSettings.getState().sfxVolume).toBe(0)
-    expect(JSON.parse(localStorage.getItem(VOLUME_KEY)!)).toEqual({ master: 1, sfx: 0 })
+    expect(useSettings.getState().musicVolume).toBe(0.35)
+    expect(JSON.parse(localStorage.getItem(VOLUME_KEY)!)).toEqual({ master: 1, sfx: 0, music: 0.35 })
   })
 
   it('persists the look settings: sensitivity clamped to 0.25..2, invert Y', () => {
@@ -53,10 +55,10 @@ describe('settings store', () => {
 
   it('reset restores every default and keeps the reset choices', () => {
     const st = useSettings.getState()
-    st.setVolume('master', 0.2); st.setSensitivity(1.8); st.setInvertY(true); st.setReduceMotion(true); st.setQualityMode('low'); st.toggleMute()
+    st.setVolume('master', 0.2); st.setVolume('music', 0.1); st.setSensitivity(1.8); st.setInvertY(true); st.setReduceMotion(true); st.setQualityMode('low'); st.toggleMute()
     useSettings.getState().resetAll()
     const after = useSettings.getState()
-    expect([after.masterVolume, after.sfxVolume, after.sensitivity, after.invertY]).toEqual([DEFAULTS.masterVolume, DEFAULTS.sfxVolume, DEFAULTS.sensitivity, DEFAULTS.invertY])
+    expect([after.masterVolume, after.sfxVolume, after.musicVolume, after.sensitivity, after.invertY]).toEqual([DEFAULTS.masterVolume, DEFAULTS.sfxVolume, DEFAULTS.musicVolume, DEFAULTS.sensitivity, DEFAULTS.invertY])
     expect([after.muted, after.reduceMotion, after.qualityMode]).toEqual([false, false, 'auto'])
     expect(JSON.parse(localStorage.getItem(LOOK_KEY)!)).toEqual({ sensitivity: 1, invertY: false })
   })

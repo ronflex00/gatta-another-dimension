@@ -294,3 +294,15 @@
   the other specs play as returning visitors (`pinQuality`). tsc OK, vitest 537/537, build OK, e2e 13/13.
 - Checked in the browser: card at 1440×900 and 1280×620, gone after Enter and after a reload, back from the pause,
   no console error. Captures: `docs/screenshots/phase-6/aide/`.
+
+## Session: 2026-12-18 (Phase 6 — music)
+- `src/audio/music.ts`: original groove (86 bpm, F minor, Fm9 / Dbmaj7 / Bbm9 / C7(b9), 8-bar loop, a fill every
+  other loop), synthesized at run time; court layer (clap, shaker, delayed arpeggio) scaled by `courtWeight`
+  (1 on the court, 0 at 20 m); look-ahead scheduler that skips after a stall; level per phase (street 1, court 0.7,
+  overlay 0.5, pause 0.35, title/recruiter/hidden tab 0). `useMusic`: starts on the first click or key press.
+  Bus: music group (0.3 × « Musique », default 70 %). Player writes `musicLink.court`.
+- Tests: music (9), bus, settings, options dialog (updated, seen failing first), `useMusic` (no context before a
+  gesture; written after the hook, checked by mutation). tsc OK, vitest 548/548, build OK, e2e 13/13.
+- Measured: offline render peak −2 dBFS at gain 0.45 → level lowered to 0.3. Live in Chromium: street −24.9 dB RMS,
+  court −24.3 dB (court weight 1), pause −34.1 dB, recruiter silent, no console error.
+- Not heard by me: `docs/screenshots/phase-6/musique/groove-rue-puis-terrain.mp3` (street then court) is for Gatta's ear.

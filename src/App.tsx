@@ -8,6 +8,7 @@ import { PauseMenu } from './ui/PauseMenu'
 import { RecruiterView } from './ui/RecruiterView'
 import { SectionOverlay } from './ui/overlay/SectionOverlay'
 import { useGlobalKeys } from './ui/useGlobalKeys'
+import { useMusic } from './audio/useMusic'
 import { LoadingScreen } from './ui/LoadingScreen'
 import { ShotsHud } from './ui/minigame/ShotsHud'
 
@@ -22,6 +23,7 @@ export default function App({ env }: { env?: DeviceEnv }) {
   const worldLoaded = useGameStore((s) => s.worldLoaded)
 
   useGlobalKeys(!fallback)
+  useMusic(!fallback)
 
   useEffect(() => {
     if (wantsRecruiterMode(device.search)) useGameStore.getState().openRecruiter()

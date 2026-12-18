@@ -12,6 +12,7 @@ import { intentFromCodes, pressedKeys, type MoveIntent } from '../input/keymap'
 import { nearestZone, type Zone } from '../interaction/zones'
 import { TURN_RATE, dampAngle, facingYaw } from './movement'
 import { stepPlayer } from './controllerStep'
+import { courtWeight, musicLink } from '../../audio/music'
 import { FRAME_ORDER } from '../frameOrder'
 import { SPAWN, playerState } from './playerState'
 
@@ -84,6 +85,7 @@ export function Player({ zones }: { zones: readonly Zone[] }) {
     const v = visual.current
     if (!v) return
     v.getWorldPosition(playerState.position)
+    musicLink.court = courtWeight(playerState.position.x, playerState.position.z)
     const vel = playerState.velocity
     if (playerState.lockYaw !== null) facing.current = playerState.lockYaw
     else if (Math.hypot(vel.x, vel.z) > 0.3) facing.current = dampAngle(facing.current, facingYaw(vel), TURN_RATE, dt)

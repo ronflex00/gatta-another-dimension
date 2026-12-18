@@ -1563,18 +1563,22 @@ def contrapposto(r, tilt, yaw=0.0, twist=0.0):
 
 # The ball rests on the right palm: BALL_ALONG along the hand from the wrist, BALL_OUT off the palm.
 BALL_ALONG, BALL_OUT = 0.06, 0.145
-# Set point: right forearm upright in front of the face, wrist cocked so the palm (and ball) face up.
-AIM_WRIST_R = Vector((-0.17, -0.31, 1.646))
+# Set point: right forearm upright in front of the face, wrist cocked so the palm (and ball) face up; the
+# ball sits above the right eye, so the eyes see the rim under it. It is set a little high and to the
+# shooting side so that the guide arm rises beside the face: the face stays visible during AimShot.
+AIM_WRIST_R = Vector((-0.20, -0.31, 1.676))
 SHOOT_EXT = Vector((-0.17, -0.22, 1.93))  # right wrist at the release, arm extended up toward the rim
 AIM_FLICK = -1.35
 AIM_CROUCH = 0.26
 POLE_R_SHOT = (-0.2, -1.0, -0.5)
 # A right-handed shooter's stance: pelvis turned so the right side leads, shoulders a bit more.
 SHOT_YAW, SHOT_TWIST = 0.1, 0.06
-POLE_L_SHOT = (1.0, 0.1, -0.5)
+POLE_L_SHOT = (1.0, 0.4, -0.5)  # guide elbow out and a little back, its forearm clear of the face
 PALM_R_SHOT = (0, -1, 0)  # palm towards the hoop; the cocked wrist turns it up under the ball
 PALM_L_SHOT = (-1, 0, 0)  # guide hand on the side of the ball
-GUIDE = Vector((0.15, 0.02, -0.07))  # left wrist relative to the ball centre
+# Left wrist relative to the ball centre: the guide hand on the side of the ball, at its height, so the
+# guide forearm rises beside the face instead of across it (the face stays visible from the front).
+GUIDE = Vector((0.125, 0.03, 0.0))
 # Dribble: right wrist at the top of the bounce, palm down on the ball.
 DRIB_WRIST = Vector((-0.31, -0.29, 1.05))  # forearm level, elbow down: the palm faces the floor
 DRIB_PALM = (0, 0, -1)

@@ -3,6 +3,14 @@ import { effectiveQuality, loadQualityMode, saveQualityMode, type Quality, type 
 
 export const MUTE_KEY = 'gatta.audio.muted.v1'
 export const MOTION_KEY = 'gatta.motion.reduced.v1'
+export const VOLUME_KEY = 'gatta.audio.volume.v1'
+export const LOOK_KEY = 'gatta.look.v1'
+
+/** Defaults of the options screen (quality 'auto', sound on and full motion are the other defaults). */
+export const DEFAULTS = { masterVolume: 1, sfxVolume: 1, sensitivity: 1, invertY: false } as const
+export const SENSITIVITY_RANGE = [0.25, 2] as const
+
+const clamp = (v: number, min: number, max: number) => (Number.isFinite(v) ? Math.min(max, Math.max(min, v)) : min)
 
 const storage = (): Storage | null => {
   try {
@@ -28,6 +36,38 @@ function saveFlag(key: string, on: boolean) {
   }
 }
 
+/** A stored JSON object, or {} when missing, refused or corrupt. */
+export function loadJson(key: string): Record<string, unknown> {
+  try {
+    const v: unknown = JSON.parse(storage()?.getItem(key) ?? '{}')
+    return v && typeof v === 'object' && !Array.isArray(v) ? (v as Record<string, unknown>) : {}
+  } catch {
+    return {}
+  }
+}
+
+function saveJson(key: string, value: object) {
+  try {
+    storage()?.setItem(key, JSON.stringify(value))
+  } catch {
+    // session only
+  }
+}
+
+const num = (o: Record<string, unknown>, k: string, def: number, min: number, max: number) =>
+  typeof o[k] === 'number' ? clamp(o[k], min, max) : def
+
+function loadOptions() {
+  const vol = loadJson(VOLUME_KEY)
+  const look = loadJson(LOOK_KEY)
+  return {
+    masterVolume: num(vol, 'master', DEFAULTS.masterVolume, 0, 1),
+    sfxVolume: num(vol, 'sfx', DEFAULTS.sfxVolume, 0, 1),
+    sensitivity: num(look, 'sensitivity', DEFAULTS.sensitivity, ...SENSITIVITY_RANGE),
+    invertY: look.invertY === true,
+  }
+}
+
 interface Settings {
   qualityMode: QualityMode
   /** Set once by the fps watch while in auto. */
@@ -35,11 +75,21 @@ interface Settings {
   muted: boolean
   /** « Réduire les animations »: same effect as prefers-reduced-motion. */
   reduceMotion: boolean
+  masterVolume: number
+  sfxVolume: number
+  /** Mouse look multiplier (1 = the tuned default). */
+  sensitivity: number
+  invertY: boolean
   quality: () => Quality
   setQualityMode: (m: QualityMode) => void
   setAutoLow: () => void
   toggleMute: () => void
   setReduceMotion: (on: boolean) => void
+  setVolume: (kind: 'master' | 'sfx', v: number) => void
+  setSensitivity: (v: number) => void
+  setInvertY: (on: boolean) => void
+  /** Every option back to its default (and stored). */
+  resetAll: () => void
 }
 
 export const useSettings = create<Settings>()((set, get) => ({
@@ -47,6 +97,7 @@ export const useSettings = create<Settings>()((set, get) => ({
   autoLow: false,
   muted: loadFlag(MUTE_KEY),
   reduceMotion: loadFlag(MOTION_KEY),
+  ...loadOptions(),
   quality: () => effectiveQuality(get().qualityMode, get().autoLow),
   setQualityMode: (m) => {
     const s = storage()
@@ -62,5 +113,27 @@ export const useSettings = create<Settings>()((set, get) => ({
   setReduceMotion: (on) => {
     saveFlag(MOTION_KEY, on)
     set({ reduceMotion: on })
+  },
+  setVolume: (kind, v) => {
+    set(kind === 'master' ? { masterVolume: clamp(v, 0, 1) } : { sfxVolume: clamp(v, 0, 1) })
+    saveJson(VOLUME_KEY, { master: get().masterVolume, sfx: get().sfxVolume })
+  },
+  setSensitivity: (v) => {
+    set({ sensitivity: clamp(v, ...SENSITIVITY_RANGE) })
+    saveJson(LOOK_KEY, { sensitivity: get().sensitivity, invertY: get().invertY })
+  },
+  setInvertY: (on) => {
+    set({ invertY: on })
+    saveJson(LOOK_KEY, { sensitivity: get().sensitivity, invertY: on })
+  },
+  resetAll: () => {
+    const st = get()
+    st.setQualityMode('auto')
+    st.setReduceMotion(false)
+    if (st.muted) st.toggleMute()
+    st.setVolume('master', DEFAULTS.masterVolume)
+    st.setVolume('sfx', DEFAULTS.sfxVolume)
+    st.setInvertY(DEFAULTS.invertY)
+    st.setSensitivity(DEFAULTS.sensitivity)
   },
 }))

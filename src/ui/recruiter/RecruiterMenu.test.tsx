@@ -141,3 +141,11 @@ describe('projects screen', () => {
     expect(cards[0]).toHaveFocus()
   })
 })
+
+describe('recruiter options', () => {
+  it('the top bar opens the options dialog', async () => {
+    render(<RecruiterMenu />)
+    await userEvent.click(screen.getByRole('button', { name: /^options$/i }))
+    expect(screen.getByRole('dialog', { name: /options/i })).toBeInTheDocument()
+  })
+})

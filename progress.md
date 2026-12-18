@@ -259,3 +259,15 @@
   tsc OK, vitest 510/510, build OK, e2e 11/11 (phase1 + phase5 rerun after the last CSS edits: 5/5).
 - `tools/capture-ui.mjs`: every UI screen (intro, HUD, pause, overlays, recruiter screens, 5 SHOTS).
   Before/after boards: `docs/screenshots/phase-6/ui-harmonie/`.
+
+## Session: 2026-12-18 (Phase 6 — options)
+- Settings: master and effects volumes (`gatta.audio.volume.v1`), mouse sensitivity 25-200 % and invert Y
+  (`gatta.look.v1`), `resetAll`; stored JSON read defensively. `applyLook` takes { sensitivity, invertY };
+  `busGains` drives the master and SFX gains (mute, volumes).
+- `ui/options/OptionsDialog.tsx`: Image (quality radios, reduce motion), Son (2 sliders, mute), Caméra
+  (sensitivity, invert Y), « Réglages par défaut ». Opened from the pause (SlabMenu entry « Options ») and the
+  recruiter top bar. Keyboard isolated by a capture-phase listener; Escape closes and returns to the menu.
+- Checked in the browser: Escape goes back to the pause, the slider reacts to the arrows (1 → 1.2), no console error.
+- Tests: store (4), orbit (1), bus (1), dialog (3), pause (1 + updated), recruiter (1), each seen failing first.
+  tsc OK, vitest 521/521, build OK, e2e 11/11.
+- Captures: `docs/screenshots/phase-6/options/` (the pause one predates the opaque backdrop).

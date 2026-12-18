@@ -1,6 +1,7 @@
 import { useThree } from '@react-three/fiber'
 import { useEffect } from 'react'
 import { useGameStore } from '../../store/useGameStore'
+import { useSettings } from '../../store/useSettings'
 import { applyLook, applyZoom, orbit } from './orbit'
 
 /**
@@ -27,7 +28,8 @@ export function useMouseLook(): void {
       if (!playing()) return
       const locked = document.pointerLockElement === canvas
       if (!locked && !(e.buttons & 1)) return
-      Object.assign(orbit, applyLook(orbit, e.movementX, e.movementY))
+      const { sensitivity, invertY } = useSettings.getState()
+      Object.assign(orbit, applyLook(orbit, e.movementX, e.movementY, { sensitivity, invertY }))
     }
     const onWheel = (e: WheelEvent) => {
       if (!playing()) return

@@ -6,6 +6,7 @@ import { useSettings } from '../../store/useSettings'
 import { buildCover, buildUncover, type Direction } from '../menu/choreo'
 import { TransitionManager } from '../menu/transitions'
 import { motionAllowed } from '../motion'
+import { OptionsDialog } from '../options/OptionsDialog'
 import { CtaDock } from './CtaDock'
 import { MenuScreen } from './MenuScreen'
 import { MENU } from './menuModel'
@@ -35,6 +36,8 @@ export function RecruiterMenu({ fallback = false }: Props) {
   /** Where the last request leads, even while its wipe is still covering the screen. */
   const intended = useRef<SectionId | null>(null)
   const reduce = useSettings((s) => s.reduceMotion)
+  const [options, setOptions] = useState(false)
+  const closeOptions = useCallback(() => setOptions(false), [])
 
   useEffect(() => () => manager.killAll(), [manager])
 
@@ -101,12 +104,11 @@ export function RecruiterMenu({ fallback = false }: Props) {
           <span aria-hidden="true" className="rbar__mode">Mode recruteur</span>
           <span className="sr-only-text">Mouhamadou Gatta Ba, portfolio : mode recruteur</span>
         </h1>
-        {!fallback && (
-          <div className="rbar__actions">
-            <button type="button" className="rbtn rbtn--cream" onClick={explore}>Explorer en 3D</button>
-            <button type="button" className="rbtn rbtn--ghost" onClick={store.exitRecruiter}>Accueil</button>
-          </div>
-        )}
+        <div className="rbar__actions">
+          {!fallback && <button type="button" className="rbtn rbtn--cream" onClick={explore}>Explorer en 3D</button>}
+          <button type="button" className="rbtn rbtn--ghost" onClick={() => { playSfx('uiConfirm'); setOptions(true) }}>Options</button>
+          {!fallback && <button type="button" className="rbtn rbtn--ghost" onClick={store.exitRecruiter}>Accueil</button>}
+        </div>
       </header>
 
       <main className="rmain">
@@ -118,6 +120,8 @@ export function RecruiterMenu({ fallback = false }: Props) {
       </main>
 
       <CtaDock />
+
+      {options && <OptionsDialog onClose={closeOptions} />}
 
       <div ref={wipe} className="rwipe" aria-hidden="true">
         {Array.from({ length: BANDS }, (_, i) => <div key={i} className="rwipe__band" style={{ '--i': i } as React.CSSProperties} />)}

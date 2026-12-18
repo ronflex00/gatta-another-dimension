@@ -7,6 +7,17 @@ import {
 const base = { yaw: 0, pitch: 0.3, distance: 5 }
 
 describe('applyLook', () => {
+  it('scales with the sensitivity setting and can invert the vertical axis', () => {
+    const base = { yaw: 0, pitch: 0.4, distance: 5 }
+    const normal = applyLook(base, 40, 20)
+    const fast = applyLook(base, 40, 20, { sensitivity: 2 })
+    expect(fast.yaw).toBeCloseTo(normal.yaw * 2)
+    expect(fast.pitch - base.pitch).toBeCloseTo((normal.pitch - base.pitch) * 2)
+    const inverted = applyLook(base, 40, 20, { invertY: true })
+    expect(inverted.yaw).toBeCloseTo(normal.yaw)
+    expect(inverted.pitch - base.pitch).toBeCloseTo(-(normal.pitch - base.pitch))
+  })
+
   it('turns left when the mouse moves right (yaw decreases)', () => {
     expect(applyLook(base, 100, 0).yaw).toBeLessThan(0)
   })

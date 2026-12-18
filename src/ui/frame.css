@@ -81,6 +81,29 @@
 .ures__shots li.is-made { border-left-color: var(--color-red); font-weight: 500; }
 .ures__res { font-family: var(--font-display); font-size: 1.3rem; font-weight: 800; font-style: italic; text-transform: uppercase; }
 
+/* options */
+.uopts { z-index: 45; overflow-y: auto; }
+.uopts .ubg::before { background: var(--color-ink); }
+.uopts__wrap { position: relative; padding: var(--space-xl) 7vw var(--space-xxl); }
+.uopts__head { display: grid; justify-items: start; gap: var(--space-sm); }
+.uopts__grid { display: grid; grid-template-columns: repeat(auto-fit, minmax(min(100%, 19rem), 1fr)); gap: var(--space-xl); align-items: start; max-width: 70rem; }
+.uopts__grid .ucard:nth-child(2) { transform: rotate(-1deg) translateY(0.8rem); }
+.uopts__grid .ucard:nth-child(3) { transform: rotate(0.8deg); }
+.uopts .ucard::after { background: var(--color-red); }
+.uopt { display: grid; grid-template-columns: minmax(0, 1fr) auto; align-items: center; gap: var(--space-xs) var(--space-sm); padding: var(--space-sm) 0; border-bottom: 2px solid var(--color-ink); }
+.uopt:last-child { border-bottom: 0; }
+.uopt__label { font-family: var(--font-display); font-size: 1.3rem; font-weight: 700; text-transform: uppercase; }
+.uopt__value { font-family: var(--font-mono); font-size: var(--text-small); }
+.uopt input[type='range'] { grid-column: 1 / -1; width: 100%; height: 1.6rem; accent-color: var(--color-red); cursor: pointer; }
+.uopt--check { grid-template-columns: auto minmax(0, 1fr); cursor: pointer; }
+.uopt input[type='checkbox'], .uopt input[type='radio'] { width: 1.3rem; height: 1.3rem; margin: 0; accent-color: var(--color-red); cursor: pointer; }
+.uopt__radios { grid-column: 1 / -1; display: flex; flex-wrap: wrap; gap: var(--space-sm); }
+.uopt__radio { display: inline-flex; align-items: center; gap: 0.4rem; padding: 0.2rem 0.7rem; border: 2px solid var(--color-ink); font-family: var(--font-display); font-size: 1.15rem; font-weight: 700; text-transform: uppercase; cursor: pointer; transform: skewX(-8deg); }
+.uopt__radio:has(input:checked) { background: var(--color-ink); color: var(--color-cream); }
+.uopt__radio:has(input:focus-visible) { outline: 3px solid var(--color-red); outline-offset: 2px; }
+.uopts__foot { display: flex; flex-wrap: wrap; align-items: center; gap: var(--space-lg); margin: var(--space-xl) 0 0; }
+.uopts__note { font-family: var(--font-mono); font-size: var(--text-small); color: var(--color-cream); }
+
 @media (max-width: 63.99rem) {
   .ugrid { grid-template-columns: minmax(0, 1fr); align-content: center; overflow-y: auto; }
   .ubg__slab, .ubg__stripe { display: none; }

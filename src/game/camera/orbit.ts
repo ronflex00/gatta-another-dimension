@@ -18,8 +18,15 @@ export interface OrbitState {
 
 export const clamp = (v: number, min: number, max: number) => Math.min(max, Math.max(min, v))
 
-export function applyLook(s: OrbitState, dx: number, dy: number, sens = MOUSE_SENSITIVITY): OrbitState {
-  return { ...s, yaw: s.yaw - dx * sens, pitch: clamp(s.pitch + dy * sens, PITCH_MIN, PITCH_MAX) }
+export interface LookOptions {
+  /** Multiplier of MOUSE_SENSITIVITY (the options screen). */
+  sensitivity?: number
+  invertY?: boolean
+}
+
+export function applyLook(s: OrbitState, dx: number, dy: number, { sensitivity = 1, invertY = false }: LookOptions = {}): OrbitState {
+  const sens = MOUSE_SENSITIVITY * sensitivity
+  return { ...s, yaw: s.yaw - dx * sens, pitch: clamp(s.pitch + (invertY ? -dy : dy) * sens, PITCH_MIN, PITCH_MAX) }
 }
 
 export function applyZoom(s: OrbitState, wheelDelta: number): OrbitState {

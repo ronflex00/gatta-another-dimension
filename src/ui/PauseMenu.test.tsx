@@ -13,7 +13,7 @@ describe('pause menu', () => {
     render(<PauseMenu />)
     expect(screen.getByRole('dialog', { name: /pause/i })).toBeInTheDocument()
     const names = entries().map((b) => b.textContent?.replace(/^\d+/, ''))
-    expect(names).toEqual(['Reprendre', 'Mode recruteur', 'Accueil'])
+    expect(names).toEqual(['Reprendre', 'Options', 'Mode recruteur', 'Accueil'])
     expect(entries()[0]).toHaveFocus()
     expect(entries()[0]).toHaveAttribute('aria-current', 'true')
   })
@@ -25,13 +25,23 @@ describe('pause menu', () => {
     expect(entries()[1]).toHaveAttribute('aria-current', 'true')
     expect(entries()[0]).not.toHaveAttribute('aria-current')
     await userEvent.keyboard('{ArrowUp}{ArrowUp}')
-    expect(entries()[2]).toHaveFocus()
+    expect(entries()[3]).toHaveFocus()
   })
 
   it('Enter opens the selected entry', async () => {
     render(<PauseMenu />)
-    await userEvent.keyboard('{ArrowDown}{Enter}')
+    await userEvent.keyboard('{ArrowDown}{ArrowDown}{Enter}')
     expect(useGameStore.getState().phase).toBe('recruiter')
+  })
+
+  it('Options opens the options over the pause; Escape there closes them and the game stays paused', async () => {
+    render(<PauseMenu />)
+    await userEvent.keyboard('{ArrowDown}{Enter}')
+    expect(screen.getByRole('dialog', { name: /options/i })).toBeInTheDocument()
+    await userEvent.keyboard('{Escape}')
+    expect(screen.queryByRole('dialog', { name: /options/i })).not.toBeInTheDocument()
+    expect(useGameStore.getState().phase).toBe('paused')
+    expect(entries()[1]).toHaveFocus()
   })
 
   it('shows the controls as a named list', () => {

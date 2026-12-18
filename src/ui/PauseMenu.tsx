@@ -1,10 +1,11 @@
-import { useEffect, useLayoutEffect, useMemo, useRef } from 'react'
+import { useCallback, useEffect, useLayoutEffect, useMemo, useRef, useState } from 'react'
 import { useGameStore } from '../store/useGameStore'
 import { useSettings } from '../store/useSettings'
 import { buildEnter } from './menu/choreo'
 import { SlabMenu } from './menu/SlabMenu'
 import { TransitionManager } from './menu/transitions'
 import { motionAllowed } from './motion'
+import { OptionsDialog } from './options/OptionsDialog'
 import { requestWorldPointerLock } from './pointerLock'
 import { RansomTitle } from './recruiter/RansomTitle'
 import { useFocusTrap } from './useFocusTrap'
@@ -22,17 +23,21 @@ const KEYS: readonly [string, string][] = [
 
 /**
  * Pause, in the recruiter menu's grammar: the same diagonal list and selection slab (SlabMenu),
- * and the controls on a card. Escape resumes (useGlobalKeys).
+ * and the controls on a card. Escape resumes (useGlobalKeys); Options opens the options dialog
+ * beside the pause (not inside it, so the two focus traps never overlap).
  */
 export function PauseMenu() {
   const root = useRef<HTMLDivElement>(null)
   const manager = useMemo(() => new TransitionManager(), [])
   const { resume, openRecruiter, toIntro } = useGameStore()
   const reduce = useSettings((s) => s.reduceMotion)
+  const [options, setOptions] = useState(false)
+  const closeOptions = useCallback(() => setOptions(false), [])
   useFocusTrap(root)
 
   const entries = useMemo(() => [
     { label: 'Reprendre', run: () => { resume(); requestWorldPointerLock() } },
+    { label: 'Options', run: () => setOptions(true) },
     { label: 'Mode recruteur', run: openRecruiter },
     { label: 'Accueil', run: toIntro },
   ], [resume, openRecruiter, toIntro])
@@ -44,6 +49,7 @@ export function PauseMenu() {
   }, [manager])
 
   return (
+    <>
     <div ref={root} role="dialog" aria-modal="true" aria-labelledby="pause-title" className="uframe ufull" data-reduce-motion={reduce || undefined}>
       <div className="ubg" aria-hidden="true">
         <div className="ubg__dots" />
@@ -70,5 +76,7 @@ export function PauseMenu() {
         </section>
       </div>
     </div>
+    {options && <OptionsDialog onClose={closeOptions} />}
+    </>
   )
 }

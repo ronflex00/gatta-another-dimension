@@ -1,5 +1,8 @@
 import { AVATAR_CLIPS } from '../avatar/ballSocket'
 import { FLOOR_TOP, HOOP } from '../world/court'
+
+type Vector3Like = { x: number; y: number; z: number }
+const setV = (v: Vector3Like, x: number, y: number, z: number) => { v.x = x; v.y = y; v.z = z }
 import { DT, GRAVITY, createBall, simulate, type SimResult, type Vec3 } from './ballPhysics'
 
 const deg = Math.PI / 180
@@ -158,4 +161,34 @@ export function shootFrom(s: Spot, gauge: number, aim: number, seconds = 6): Sho
   const touched = sim.contacts.filter((c) => c.t <= until)
   const rim = touched.some((c) => c.kind === 'rim')
   return { made: sim.made, swish: sim.made && touched.every((c) => c.kind !== 'rim' && c.kind !== 'board'), rim, sim, release, velocity }
+}
+
+/**
+ * The shooting camera: behind the shooter and over the right shoulder, far enough back and aimed low
+ * enough to frame the whole body, feet to the raised ball, with the hoop in the upper part of the view
+ * (checked on every spot by shotCamera.test.ts).
+ */
+export const SHOT_CAMERA = {
+  /** behind the shooter, to their right, above the floor (m) */
+  back: 3.9,
+  side: 1,
+  height: 2.2,
+  /** aimed at a point this far in front of the shooter, towards the hoop, at this height (m) */
+  lookAhead: 3,
+  lookHeight: 1.6,
+} as const
+
+/** Where the shooting camera sits for a spot, and the point it looks at. */
+export function shotCameraFor(s: Spot, pos: Vector3Like, look: Vector3Like) {
+  const dx = HOOP.x - s.x
+  const dz = HOOP.z - s.z
+  const d = Math.hypot(dx, dz)
+  const fx = dx / d
+  const fz = dz / d
+  // right of a viewer looking along (fx, fz)
+  const rx = -fz
+  const rz = fx
+  const c = SHOT_CAMERA
+  setV(pos, s.x - fx * c.back + rx * c.side, FLOOR_TOP + c.height, s.z - fz * c.back + rz * c.side)
+  setV(look, s.x + fx * c.lookAhead, FLOOR_TOP + c.lookHeight, s.z + fz * c.lookAhead)
 }

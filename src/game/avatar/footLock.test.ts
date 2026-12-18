@@ -236,4 +236,26 @@ describe('foot lock', () => {
     }
     expect(worst).toBeLessThanOrEqual(FOOT_LOCK.hardSlip + 1e-6)
   })
+
+  it('a jump in place (Celebrate): lets go in the air without a step, and lands where the animation puts the foot', () => {
+    // standing still, the foot is held; the clip lifts it 16 cm and brings it back 1 cm forward
+    const s = createFootLock()
+    const at = (h: number, z: number) => frame(z, { bodySpeed: 0, heel: { x: 0, y: 0.005 + h, z: z - 0.05 },
+      ball: { x: 0, y: 0.012 + h, z: z + 0.11 }, ankle: { x: 0, y: 0.1 + h, z } })
+    for (let i = 0; i < 10; i++) updateFootLock(s, at(0, 0))
+    let prev = updateFootLock(s, at(0, 0))
+    let minW = 1
+    for (let i = 1; i <= 40; i++) {
+      const h = 0.16 * Math.sin((Math.PI * i) / 40), z = (0.01 * i) / 40
+      const out = updateFootLock(s, at(h, z))
+      expect(out.stepping).toBe(false) // no step in the air: the body is not moving away
+      expect(Math.hypot(out.x - prev.x, out.z - prev.z)).toBeLessThan(0.005) // no snap, up, down or at the landing
+      minW = Math.min(minW, out.weight)
+      prev = out
+    }
+    expect(minW).toBe(0) // the lock is off at the top of the jump
+    const landed = updateFootLock(s, at(0, 0.01))
+    expect(landed.weight).toBe(1)
+    expect(Math.abs(landed.z - 0.01)).toBeLessThan(0.001) // held where it landed (as drawn the frame before), not where it took off
+  })
 })

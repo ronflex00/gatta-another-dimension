@@ -123,7 +123,8 @@ function Gauge({ charging }: { charging: boolean }) {
   }, [charging])
   const { from, to } = SHOT.perfect
   return (
-    <div className="absolute bottom-16 left-1/2 w-[min(440px,70vw)] -translate-x-1/2">
+    // lower right: the shooting camera frames the whole shooter left of centre, feet near the bottom
+    <div className="absolute bottom-16 right-[6vw] w-[min(380px,42vw)]">
       <div className="mb-1 flex items-end justify-between font-mono text-[11px] uppercase text-cream/85">
         <span>Puissance</span>
         <span ref={tag} className="-skew-x-12 bg-yellow px-2 font-display text-base font-extrabold italic text-ink opacity-0">Parfait</span>

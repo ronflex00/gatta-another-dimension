@@ -61,6 +61,11 @@ def rot_z(a):
     return axis_angle((0, 0, 1), a)
 
 
+def rot_x(a):
+    """About the character's left (+X): a positive angle tips +Z toward -Y, i.e. leans forward."""
+    return axis_angle((1, 0, 0), a)
+
+
 # ---------------------------------------------------------------- quaternions (w, x, y, z)
 
 def mat_to_quat(m):
@@ -338,7 +343,19 @@ def _set_stance(rig, frames, st):
     """Fixed feet for a still clip: hip-width apart, one a little ahead, toes slightly out, the pelvis
     over the support leg and lowered until both knees are soft. The upper body keeps the performer's sway."""
     mid = np.mean([t["hipmid"] for _, t in frames], axis=0)
-    feet_y = np.mean([0.5 * (t["ankle_L"][1] + t["ankle_R"][1]) for _, t in frames])
+    # the feet go under the hips, a little behind them (forward is -Y): the plumb line of a relaxed
+    # stance. The performer's own feet sat ~15 cm behind the hips, so the legs slanted forward and the
+    # body leaned back over them (findings.md, posture).
+    feet_y = mid[1] + st.get("behind", 0.0)
+    lean = rot_x(st.get("lean", 0.0))
+    spine = set()
+    for n in rig.order:
+        if n == "Spine" or rig.parent[n] in spine:
+            spine.add(n)
+    head = set()
+    for n in rig.order:
+        if n == "Head" or rig.parent[n] in head:
+            head.add(n)
     # the feet stay put while the pelvis sways: their heading follows the clip's mean pelvis heading
     yaw_h = math.atan2(*reversed(np.mean([[math.cos(_yaw_of(g["Hips"])), math.sin(_yaw_of(g["Hips"]))] for g, _ in frames], axis=0)))
     for glob, t in frames:
@@ -350,6 +367,12 @@ def _set_stance(rig, frames, st):
         # half the performer's pelvis twist too: planted feet under a swivelling pelvis read as duck feet
         dy = (_yaw_of(glob["Hips"]) - yaw_h + math.pi) % math.tau - math.pi
         glob["Hips"] = rot_z(-0.5 * dy) @ glob["Hips"]
+        if st.get("lean"):
+            # the performer leans back over the hips: tip the spine and everything it carries forward
+            # about the base of the spine, the head keeping its own orientation (the gaze stays level)
+            _, G = rig.fk(glob, t["hipmid"] - rig.head["Hips"])
+            for n in spine:
+                glob[n] = G[n] if n in head else lean @ G[n]
         t["feet_set"] = True  # ik_pass keeps these headings (its toe clamp is relative to the clip's forward)
         hm = t["hipmid"].copy()
         hm[0] = mid[0] + st["shift"] + (hm[0] - mid[0]) * 0.5  # weight on the left leg, half the performer's sway

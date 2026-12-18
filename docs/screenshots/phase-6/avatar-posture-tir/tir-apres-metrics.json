@@ -1,0 +1,175 @@
+{
+  "report": {
+    "0": {
+      "frames": 279,
+      "footOverKnee": -0.425,
+      "minKneeAngle": 119.9,
+      "backward": 0,
+      "worst": {
+        "side": "R",
+        "clip": "Shoot",
+        "clipTime": 0.19949999999999996,
+        "step": "flight",
+        "lock": [
+          {
+            "locked": true,
+            "w": 1,
+            "step": false,
+            "probe": 0,
+            "slip": 0.021,
+            "animY": -0.001,
+            "lean": false,
+            "drop": 0
+          },
+          {
+            "locked": true,
+            "w": 1,
+            "step": false,
+            "probe": 0,
+            "slip": 0.022,
+            "animY": -0.001,
+            "lean": false,
+            "drop": 0
+          }
+        ]
+      }
+    },
+    "1": {
+      "frames": 278,
+      "footOverKnee": -0.428,
+      "minKneeAngle": 119.9,
+      "backward": 0,
+      "worst": {
+        "side": "R",
+        "clip": "Shoot",
+        "clipTime": 0.2,
+        "step": "flight",
+        "lock": [
+          {
+            "locked": true,
+            "w": 1,
+            "step": false,
+            "probe": 0,
+            "slip": 0.014,
+            "animY": -0.001,
+            "lean": false,
+            "drop": 0
+          },
+          {
+            "locked": true,
+            "w": 1,
+            "step": false,
+            "probe": 0,
+            "slip": 0.018,
+            "animY": -0.001,
+            "lean": false,
+            "drop": 0
+          }
+        ]
+      }
+    },
+    "2": {
+      "frames": 287,
+      "footOverKnee": -0.427,
+      "minKneeAngle": 120,
+      "backward": 0,
+      "worst": {
+        "side": "R",
+        "clip": "Shoot",
+        "clipTime": 0.19989999999944125,
+        "step": "flight",
+        "lock": [
+          {
+            "locked": true,
+            "w": 1,
+            "step": false,
+            "probe": 0,
+            "slip": 0.016,
+            "animY": -0.001,
+            "lean": false,
+            "drop": 0
+          },
+          {
+            "locked": true,
+            "w": 1,
+            "step": false,
+            "probe": 0,
+            "slip": 0.018,
+            "animY": -0.001,
+            "lean": false,
+            "drop": 0
+          }
+        ]
+      }
+    },
+    "3": {
+      "frames": 289,
+      "footOverKnee": -0.428,
+      "minKneeAngle": 119.9,
+      "backward": 0,
+      "worst": {
+        "side": "R",
+        "clip": "Shoot",
+        "clipTime": 0.19999999999999998,
+        "step": "flight",
+        "lock": [
+          {
+            "locked": true,
+            "w": 1,
+            "step": false,
+            "probe": 0,
+            "slip": 0.014,
+            "animY": -0.001,
+            "lean": false,
+            "drop": 0
+          },
+          {
+            "locked": true,
+            "w": 1,
+            "step": false,
+            "probe": 0,
+            "slip": 0.018,
+            "animY": -0.001,
+            "lean": false,
+            "drop": 0
+          }
+        ]
+      }
+    },
+    "4": {
+      "frames": 283,
+      "footOverKnee": -0.428,
+      "minKneeAngle": 119.9,
+      "backward": 0,
+      "worst": {
+        "side": "R",
+        "clip": "Shoot",
+        "clipTime": 0.19979999999981374,
+        "step": "flight",
+        "lock": [
+          {
+            "locked": true,
+            "w": 1,
+            "step": false,
+            "probe": 0,
+            "slip": 0.014,
+            "animY": -0.001,
+            "lean": false,
+            "drop": 0
+          },
+          {
+            "locked": true,
+            "w": 1,
+            "step": false,
+            "probe": 0,
+            "slip": 0.018,
+            "animY": -0.001,
+            "lean": false,
+            "drop": 0
+          }
+        ]
+      }
+    }
+  },
+  "errors": []
+}

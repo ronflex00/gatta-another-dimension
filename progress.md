@@ -221,3 +221,16 @@
 | in-game lowest sole point | ±1 cm | −0.4 to +0.3 cm (before: −1.3 to −3.6) | ✔ |
 | lateral gap between the feet (back view) | never across | min 18.4 cm walking, 19.4 cm running (before: 2.7 / −1.9) | ✔ |
 | triangles | ≤ 30,000 | 29,704 | ✔ |
+
+## Session: 2026-12-18 (Phase 6.B — upper-body posture and the shot clip)
+- Only items 3 and 4 of the request arrived (1 and 2 missing): reported to Gatta.
+- Posture: `posture.ts` (plumb line, segment COG), `tools/measure-posture.mjs`, a plumb overlay in the preview
+  (`&plumb=1`, `PLUMB=1`). Idle stance: feet 4 cm behind the hips, spine tipped 3° forward, head level.
+  Trunk −2.0° → +0.4°, ankles −13.6 → −3.4 cm behind the hips. Numbers in findings.md.
+- Shot: three.js's mixer skips bones whose value is unchanged, so the IK and the pelvis drop accumulated
+  on held keyframes → `poseGuard.ts` restores the animated pose before each mixer update.
+- Shot camera: full body (3.9 m back, 2.2 m up, aimed 3 m ahead at 1.6 m); power gauge moved to the
+  lower right. `shotCameraFor` moved into `shot.ts` (pure, tested).
+- `tools/record-shots.mjs`: in-game recording of 5 SHOTS (back view, `VIEW=profile`), leg metrics per shot.
+- Captures: `docs/screenshots/phase-6/avatar-posture-tir/` (`posture-tir-avant-apres.mp4`, plumb profile,
+  idle 3/4 on the plaza, shots back and profile, menu poses, metrics).

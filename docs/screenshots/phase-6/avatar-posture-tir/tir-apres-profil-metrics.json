@@ -1,0 +1,175 @@
+{
+  "report": {
+    "0": {
+      "frames": 307,
+      "footOverKnee": -0.425,
+      "minKneeAngle": 119.9,
+      "backward": 0,
+      "worst": {
+        "side": "R",
+        "clip": "Shoot",
+        "clipTime": 0.19979999999981374,
+        "step": "flight",
+        "lock": [
+          {
+            "locked": true,
+            "w": 1,
+            "step": false,
+            "probe": 0,
+            "slip": 0.052,
+            "animY": -0.001,
+            "lean": false,
+            "drop": 0
+          },
+          {
+            "locked": true,
+            "w": 1,
+            "step": false,
+            "probe": 0,
+            "slip": 0.023,
+            "animY": -0.001,
+            "lean": false,
+            "drop": 0
+          }
+        ]
+      }
+    },
+    "1": {
+      "frames": 290,
+      "footOverKnee": -0.429,
+      "minKneeAngle": 119.9,
+      "backward": 0,
+      "worst": {
+        "side": "L",
+        "clip": "Dribble",
+        "clipTime": 0.11639997615851488,
+        "step": "ready",
+        "lock": [
+          {
+            "locked": true,
+            "w": 1,
+            "step": false,
+            "probe": 0,
+            "slip": 0.015,
+            "animY": 0.003,
+            "lean": false,
+            "drop": 0
+          },
+          {
+            "locked": true,
+            "w": 1,
+            "step": false,
+            "probe": 0,
+            "slip": 0.016,
+            "animY": -0.005,
+            "lean": false,
+            "drop": 0
+          }
+        ]
+      }
+    },
+    "2": {
+      "frames": 295,
+      "footOverKnee": -0.428,
+      "minKneeAngle": 120,
+      "backward": 0,
+      "worst": {
+        "side": "R",
+        "clip": "Shoot",
+        "clipTime": 0.1999000000003725,
+        "step": "flight",
+        "lock": [
+          {
+            "locked": true,
+            "w": 1,
+            "step": false,
+            "probe": 0,
+            "slip": 0.009,
+            "animY": -0.001,
+            "lean": false,
+            "drop": 0
+          },
+          {
+            "locked": true,
+            "w": 1,
+            "step": false,
+            "probe": 0,
+            "slip": 0.013,
+            "animY": -0.001,
+            "lean": false,
+            "drop": 0
+          }
+        ]
+      }
+    },
+    "3": {
+      "frames": 300,
+      "footOverKnee": -0.429,
+      "minKneeAngle": 119.9,
+      "backward": 0,
+      "worst": {
+        "side": "L",
+        "clip": "Dribble",
+        "clipTime": 0.11659997615870082,
+        "step": "ready",
+        "lock": [
+          {
+            "locked": true,
+            "w": 1,
+            "step": false,
+            "probe": 0,
+            "slip": 0.015,
+            "animY": 0.003,
+            "lean": false,
+            "drop": 0
+          },
+          {
+            "locked": true,
+            "w": 1,
+            "step": false,
+            "probe": 0,
+            "slip": 0.016,
+            "animY": -0.005,
+            "lean": false,
+            "drop": 0
+          }
+        ]
+      }
+    },
+    "4": {
+      "frames": 308,
+      "footOverKnee": -0.429,
+      "minKneeAngle": 119.9,
+      "backward": 0,
+      "worst": {
+        "side": "L",
+        "clip": "Dribble",
+        "clipTime": 0.11659997615776954,
+        "step": "ready",
+        "lock": [
+          {
+            "locked": true,
+            "w": 1,
+            "step": false,
+            "probe": 0,
+            "slip": 0.015,
+            "animY": 0.003,
+            "lean": false,
+            "drop": 0
+          },
+          {
+            "locked": true,
+            "w": 1,
+            "step": false,
+            "probe": 0,
+            "slip": 0.016,
+            "animY": -0.005,
+            "lean": false,
+            "drop": 0
+          }
+        ]
+      }
+    }
+  },
+  "errors": []
+}

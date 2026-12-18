@@ -26,6 +26,7 @@ import { startLocomotion } from './locoActions'
 import { advancePhase, blendForSpeed, selectLocomotion, startPhase } from './locomotion'
 import { FRAME_ORDER } from '../frameOrder'
 import { OUTLINE_NAME, createOutlineMaterial, toonify } from './toonify'
+import { createPoseGuard } from './poseGuard'
 
 let pending: Promise<GLTF> | null = null
 
@@ -110,7 +111,10 @@ function setupRig(scene: Object3D, animations: AnimationClip[]) {
   const eyes = AVATAR.eyeBones.map((n) => scene.getObjectByName(n)).filter((b): b is Object3D => !!b)
   const neck = scene.getObjectByName('Neck') ?? null
   const head = scene.getObjectByName('Head') ?? null
-  return { mixer, loco, basket, socket, hand, eyes, neck, head, uniforms, bindScale, legs, pelvis, locks, applyLod }
+  // every bone a procedural pass edits after the mixer (leg IK, pelvis drop, look-at)
+  const edited = [...(legs ?? []).flatMap((l) => [l.hip, l.knee, l.foot]), pelvis, neck, head].filter((b): b is Object3D => !!b)
+  const guard = createPoseGuard(edited)
+  return { mixer, loco, basket, socket, hand, eyes, neck, head, uniforms, bindScale, legs, pelvis, locks, applyLod, guard }
 }
 
 /**
@@ -341,7 +345,9 @@ export function GltfAvatar({ gltf }: { gltf: GLTF }) {
     loco.Idle.weight = b.idle * lw
     loco.Walk.weight = b.walk * lw
     loco.Run.weight = b.run * lw
+    rig.guard.restore() // the mixer skips bones whose animated value is held: drop last frame's IK first
     mixer.update(dt)
+    rig.guard.capture()
     if (want && wanted) avatarLink.clipTime = wanted.time
 
     s.dominant = selectLocomotion(speed, s.dominant)

@@ -13,7 +13,7 @@ try {
       const page = await browser.newPage({ viewport: view === 'sheet' ? { width: 1600, height: 900 } : { width: 800, height: 900 } })
       const errs = []; page.on('pageerror', (e) => errs.push(e.message))
       const q = clip === 'rest' ? '' : clip === 'blink' ? `&blink=${t}` : `&clip=${clip}&t=${t}`
-      await page.goto(`http://localhost:5179/avatar-preview.html?src=${src}&view=${view}${q}&glasses=${glasses}${process.env.BALL ? "&ball=1" : ""}${process.env.HAIR === '0' ? '&hair=0' : ''}${process.env.GRID ? '&grid=1' : ''}${process.env.LOD === 'far' ? '&lod=far' : ''}`)
+      await page.goto(`http://localhost:5179/avatar-preview.html?src=${src}&view=${view}${q}&glasses=${glasses}${process.env.BALL ? "&ball=1" : ""}${process.env.HAIR === '0' ? '&hair=0' : ''}${process.env.GRID ? '&grid=1' : ''}${process.env.LOD === 'far' ? '&lod=far' : ''}${process.env.PLUMB ? '&plumb=1' : ''}`)
       await page.waitForFunction(() => window.__ready || window.__error, null, { timeout: 60000 }).catch(() => {})
       const err = await page.evaluate(() => window.__error)
       if (err || errs.length) console.log('ERR', item, err, errs.join(';'))

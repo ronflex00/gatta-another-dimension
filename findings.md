@@ -292,3 +292,92 @@ What is wrong, from the video, the samples and the clip code (`pose_fn` in build
   arms), Loisirs the full fist-up frame (the 0.31 s frame was mid-raise, a right angle), Contact a
   step toward the viewer, Parcours the widest walking stride.
 
+
+## Phase 6.B — Posture du haut du corps et clip de tir (2026-12-18)
+
+### Posture : diagnostic en vue de profil stricte
+Mesuré sur le GLB livré, clip seul (sans IK runtime), 40 images par clip, avec `tools/measure-posture.mjs`
+(`src/game/avatar/posture.ts`). Les angles sont comptés depuis la verticale, positifs vers l'avant. Les distances
+sont en cm, positives vers l'avant. « Ligne d'aplomb » : tête (milieu des yeux), épaules, hanches (articulations),
+genoux, chevilles. Le centre de gravité est calculé avec les masses segmentaires de Winter.
+
+| Clip | buste (hanches→épaules) | bassin (Hips→Spine) | épaules / hanches | chevilles / hanches | CG / chevilles | CG dans l'appui |
+|---|---|---|---|---|---|---|
+| Idle **avant** (45c18a9) | **−2,0°** | −7,1° | **−1,9 cm** | **−13,6 cm** | 12,8 cm | 8,7 cm |
+| Idle **après** | **+0,4°** [−1,6 ; 1,7] | −7,1° | **+0,4 cm** | **−3,4 cm** [−4,6 ; −2,5] | 4,7 cm | 13,2 cm |
+| Walk (inchangé) | +4,0° [2,7 ; 5,8] | −5,7° | +3,9 cm | −8,5 cm (moyenne sur le cycle) | — | — |
+| Run (inchangé) | +9,6° [6,1 ; 11,3] | −4,9° | +9,2 cm | −18,2 cm (moyenne sur le cycle) | — | — |
+
+Points de la ligne en Idle à 0,6 s avant le correctif (z en m, vers l'avant) : tête 0,179, épaules 0,131,
+hanches 0,147, genoux 0,166, chevilles 0. Les hanches étaient 14,7 cm devant les chevilles et les jambes
+penchaient vers l'avant, avec le buste en arrière au-dessus : une cambrure (« sway-back »). Debout et détendu,
+on attend les hanches 3 à 6 cm devant la cheville.
+
+**Causes vérifiées**
+- **Clip idle mocap / pose de repos : cause retenue.** CMU 82_08 a les hanches nettement devant les chevilles.
+  `retarget._set_stance` reprenait la position moyenne des chevilles du mocap (`feet_y`) au lieu de placer les
+  pieds sous les hanches. Le décalage existait déjà à l'étape 2 (genou à 0,092) ; la flexion des genoux de
+  l'étape 3 l'a accentué.
+- Orientation / roll des os de la colonne au retargeting : pas en cause. Le buste suit le mocap (−2° vers
+  l'arrière, déjà présent chez l'acteur). Aucun décalage ne s'accumule de vertèbre en vertèbre : la nuque est à
+  +0,7° et le bassin à −7° sur tous les clips mocap.
+- Compensation du bassin par l'IK des pieds : pas en cause à l'arrêt (descente du bassin ≈ 0 en idle), mais elle
+  est en cause dans le tir (voir plus bas).
+- Marche et course : buste déjà vertical (4°) et légèrement penché vers l'avant (9,6°), jamais vers l'arrière.
+  Ces clips ne sont pas modifiés.
+
+**Correctif** (`retarget._set_stance`, `IDLE_STANCE` : `behind` 0,04, `lean` 3°, `reach` 0,99) : les pieds sont
+placés 4 cm derrière les hanches, et la colonne avec tout ce qu'elle porte est basculée de 3° vers l'avant
+autour de sa base. La tête garde son orientation, donc le regard reste à l'horizontale. Le transfert de poids
+sur la jambe gauche (`shift`) est conservé.
+
+**Poses du menu** (même critère) : buste entre −0,07° (Shoot 0,42 s) et +14,5° (Dribble 0,12 s), jamais en
+arrière. Pour les 5 poses statiques, le CG reste à 7 à 14 cm à l'intérieur de l'appui. Pour les 3 poses de
+foulée (Walk 0,02, Walk 0,62 et Run 0,36), le CG est entre le talon arrière et l'avant-pied avant, ce qui est
+normal en pleine foulée. Seule « about » (Idle) change à l'image.
+
+### Clip de tir : pied à hauteur de hanche pendant le follow-through
+- **Reproduit en jeu** (`tools/record-shots.mjs`, 5 positions, vue de dos ; profil avec `VIEW=profile`).
+  - Sur le tir 0, le pied monte 2,3 cm au-dessus du genou, le genou se ferme à 96° et le genou plie vers
+    l'arrière sur 15 images.
+  - Sur la position « Aile » et les autres positions, le pied reste à seulement 18 à 22 cm sous le genou, alors
+    que le clip seul donne au moins 45 cm. Le tir 2 compte 21 images de genou plié vers l'arrière.
+- **Clip seul : propre.** Genou entre 122° et 164°, toujours vers l'avant, pieds au moins 45 cm sous les genoux.
+  Le Shoot est une extension sur les pointes (talons levés, chevilles +7 cm) : les pointes ne quittent pas le
+  sol. Le Celebrate saute de 16 cm.
+- **Cause : `AnimationMixer` de three.js** (`PropertyMixer.apply`). Il n'écrit un os que si sa valeur animée a
+  changé depuis l'image précédente. Pendant les clés tenues du Shoot (et après la fin d'un clip bloqué), il
+  laisse donc les os tels quels.
+  - La descente du bassin (`Hips`) et l'IK des jambes, appliquées après le mixer, s'ajoutaient alors à leur
+    propre résultat de l'image précédente, à raison de quelques mm par image sur ~27 images.
+  - Le bassin descendait d'environ 20 cm, la jambe se repliait, et le plan du genou (« le côté où il était
+    animé ») finissait par basculer.
+  - Les pieds « animés » lus par le verrouillage étaient eux-mêmes déjà faux (animY 0,32 et 0,58 m), ce qui
+    explique la montée du pied sur le côté.
+- Autres pistes écartées :
+  - le crossfade AimShot → Shoot → Celebrate : la simulation avec les mêmes fondus est propre une fois le défaut
+    corrigé ;
+  - le pole vector : il ne flippait qu'à cause de l'accumulation ;
+  - la « dérive de 5,6 cm de la racine » : c'est le glissement de la semelle mesuré sur le clip pendant
+    l'extension sur les pointes, la racine ne bouge pas (−74,19 tout au long du tir). Le verrouillage
+    l'absorbe : glissement maximal en jeu de 6,7 cm, sans pas parasite.
+- **Correctif :** `poseGuard.ts`. Le guard mémorise la pose produite par le mixer et la remet en place avant la
+  mise à jour suivante, pour les os des jambes, le bassin, la nuque et la tête.
+- **IK en l'air :**
+  - Le verrouillage relâche déjà le pied dès que la semelle animée dépasse 2 cm : son poids passe à 0 en
+    0,1 s, ce qui coupe l'IK du pied.
+  - À la réception, il reverrouille le pied à l'endroit où il était dessiné. Mesuré en jeu au Celebrate, sur les
+    5 tirs : les deux pieds se reverrouillent sur la même image, avec au plus 4 mm de déplacement horizontal par
+    image.
+  - Le Shoot garde ses pointes au sol : le verrouillage y reste actif, ce qui est voulu.
+- **Après, en jeu** (5 positions, dos et profil) : pied au moins 42,5 cm sous le genou, genou entre 119,9° et
+  180°, 0 image de genou vers l'arrière, aucun pas en l'air.
+
+### Caméra de tir
+L'ancienne caméra était à 3,3 m derrière le tireur, à 2,6 m de haut, et visait le cercle. Avec 55° de champ
+vertical, les pieds sortaient du cadre (y écran −1,36). La nouvelle caméra est 0,6 m plus en arrière (3,9 m),
+plus basse (2,2 m) et vise un point situé 3 m devant le tireur, à 1,6 m de haut. Résultat : le corps entier est
+visible et le cercle reste dans les 72 % centraux de l'écran, sur les 5 positions, en 16:9 comme en 4:3. Le
+tireur occupe au moins 41 % de la hauteur de l'écran. La caméra n'est pas remontée : le cadrage passe par le
+recul et la visée plus basse. La jauge de puissance couvrait alors les jambes ; elle est déplacée en bas à
+droite.

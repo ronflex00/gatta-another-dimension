@@ -40,7 +40,8 @@ retarget.TOE_OUT_MAX = math.radians(7)  # Gatta stands with his feet nearly para
 retarget.TRACK = {"gain": 0.4, "min_half": 0.095}
 retarget.KNEE_OVER_TOES = True
 retarget.LEVEL_FEET = True
-retarget.IDLE_STANCE = {"half": 0.12, "stagger": 0.05, "toe": math.radians(7), "shift": 0.02, "reach": 0.985}
+retarget.IDLE_STANCE = {"half": 0.12, "stagger": 0.05, "toe": math.radians(7), "shift": 0.02, "reach": 0.99,
+                         "behind": 0.04, "lean": math.radians(3)}
 
 CACHE_DIR = os.path.expanduser("~/.cache/gatta-avatar")
 BASE_BLEND = os.path.join(CACHE_DIR, "mpfb-base.blend")

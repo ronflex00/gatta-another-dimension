@@ -184,3 +184,25 @@ Les 1,96 m/s relevés plus tôt venaient d'une heuristique sur la cheville, pas 
 - `footLock.test.ts` (17), `legIk.test.ts`, `leanFeet.test.ts`, `frameOrder.test.ts` : la logique runtime des pieds.
 - `e2e/phase2.spec.ts` : passage Idle → Walk → Run → Idle en jeu, captures, et fallback quand le GLB est bloqué.
 - Previews : `avatar-preview.html?clip=Walk&t=0.25&view=sheet`, `&blink=0.03`, `?variant=v1` ; `node tools/render-avatar-poses.mjs <dossier> /models/gatta-avatar.glb "Walk:0.25,Run:0.5" sheet`.
+
+## Posture et tir (phase 6.B, 2026-12-18)
+
+- **Posture.** Le contrat est vérifié par `avatarAsset.test.ts` (« posture in the side view »), à partir de
+  `src/game/avatar/posture.ts` :
+  - en idle, buste entre −1° et 5°, épaules au-dessus des hanches, chevilles 1 à 8 cm derrière les hanches,
+    CG au moins 5 cm à l'intérieur de l'appui ;
+  - en marche, buste vertical à 0–8° ; en course, 4–15° vers l'avant, jamais en arrière ;
+  - pour les 8 poses du menu, buste au-delà de −2°, avec le CG dans l'appui pour une pose statique et entre
+    les pieds pour une pose en foulée.
+
+  Le réglage se fait dans `IDLE_STANCE` (`behind`, `lean`) de `build_avatar_human.py`.
+
+  Pour mesurer : `node tools/measure-posture.mjs [glb] [Clip:s,...]`. Pour voir la ligne d'aplomb :
+  `PLUMB=1 node tools/render-avatar-poses.mjs <out> /models/gatta-avatar.glb "Idle:0.07" side`.
+- **Retouches après le mixer.** L'`AnimationMixer` de three.js n'écrit pas un os dont la valeur animée n'a pas
+  changé (clé tenue, clip bloqué en fin). Toute retouche procédurale de ces os (IK des jambes, descente du
+  bassin, regard) doit passer par le `poseGuard` de `GltfAvatar`, qui remet la pose animée en place avant
+  `mixer.update`. Sans lui, la retouche s'additionne d'image en image (voir findings.md).
+- **Vérification du tir en jeu :** `RAW=<json> [VIEW=profile] node tools/record-shots.mjs <label>`. Le script
+  donne, pour chaque tir : la hauteur du pied par rapport au genou, l'angle minimal du genou et le nombre
+  d'images où le genou plie vers l'arrière.

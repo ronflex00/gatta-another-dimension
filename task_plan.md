@@ -130,6 +130,7 @@ Rendering plan: static geometry merged into ONE vertex-coloured toon mesh (+ lit
 - [x] Step 1: compare the MPFB2 and Quaternius bases (commit 8f109d1). Gatta chose A, MPFB2.
 - [x] Step 2: finish the MPFB base: face style 2, face lighting in the shader, clothes, sneakers, locks, budget 29.9k triangles, clips, legacy fallback, menu poses, captures, video
 - [x] Step 3 (widened to legs and feet, asked 2026-12-17): track width and knees from the hips, flat feet, idle stance, wider cargo, 29 cm sneakers with a thick white sole, foot locking (soles, heading, steps that land), lean without sinking, frame order, ±1 cm ground tests, 8 menu poses, before/after video, foot curves
+- [x] Posture and shot (asked 2026-12-18, items 3 and 4; items 1 and 2 never arrived): plumb-line diagnosis (findings.md), feet under the hips and spine tipped 3° forward in the idle stance, pose guard against the mixer's held keyframes (feet rising in the shot), full-body shot camera, gauge moved, posture and shot tests, before/after video
 - **Status:** in_progress
 
 ## Decisions Made
@@ -143,6 +144,7 @@ Rendering plan: static geometry merged into ONE vertex-coloured toon mesh (+ lit
 | Keyboard mapping by `KeyboardEvent.code` | ZQSD on AZERTY = WASD codes; one mapping covers both layouts plus arrows |
 | Avatar path A: Blender headless (bpy scripts in tools/blender/) | Blender 5.3.1 installed and smoke-tested 2026-12-14 |
 | Face style 2 out of 3 (2026-12-17) | Style 1 has 4-5 tone patches (too realistic); style 3 flattens the nose and the eyes fill the lenses; style 2 keeps nose/lips and 2-3 tones |
+| Pose guard instead of switching the IK off during the shot (2026-12-18) | The feet rising came from IK edits accumulating on held keyframes (three.js skips unchanged values), not from the IK itself; the foot lock already lets go in the air |
 | Face lighting in the shader (fill from the camera, floor, hue lock), world untouched | A three.js light cannot target one object; the brief forbids touching the world |
 
 ## Errors Encountered

@@ -9,7 +9,7 @@ import { BALL, FLOOR_TOP, HOOP } from '../world/court'
 import { BasketDetector, DT, createBall, step, type Contact, type ContactKind, type Vec3 } from './ballPhysics'
 import type { ShotsStep } from './fiveShots'
 import { avatarLink, requestClip, shotCamera, shotRuntime } from './runtime'
-import { SHOT, aimAssist, gaugeAt, launchVelocity, releasePoint, speedFactor, spotYaw, type Spot } from './shot'
+import { SHOT, aimAssist, gaugeAt, launchVelocity, releasePoint, shotCameraFor, speedFactor, spotYaw, type Spot } from './shot'
 import { FRAME_ORDER } from '../frameOrder'
 import { useShots } from './useShots'
 
@@ -25,20 +25,6 @@ const SOUND: Record<ContactKind, SfxKind> = { floor: 'bounce', rim: 'rim', board
 
 const tmp = new Vector3()
 const tmp2 = new Vector3()
-
-/** Where the shooting camera sits for a spot: behind the shooter, over the right shoulder. */
-export function shotCameraFor(s: Spot, pos: Vector3, look: Vector3) {
-  const dx = HOOP.x - s.x
-  const dz = HOOP.z - s.z
-  const d = Math.hypot(dx, dz)
-  const fx = dx / d
-  const fz = dz / d
-  // right of a viewer looking along (fx, fz)
-  const rx = -fz
-  const rz = fx
-  pos.set(s.x - fx * 3.3 + rx * 1.25, FLOOR_TOP + 2.6, s.z - fz * 3.3 + rz * 1.25)
-  look.set(HOOP.x - fx * 0.6, HOOP.rimY - 0.55, HOOP.z - fz * 0.6)
-}
 
 /** Ball centre in the world when the avatar cannot hold it (procedural fallback): fixed offsets. */
 function fallbackHold(local: readonly number[], out: Vector3) {

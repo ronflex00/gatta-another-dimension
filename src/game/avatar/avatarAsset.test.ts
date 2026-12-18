@@ -2,7 +2,7 @@
 /// <reference types="node" />
 import { readFileSync } from 'node:fs'
 import { resolve } from 'node:path'
-import { AnimationMixer, Mesh, Quaternion, SkinnedMesh, Vector3, type Object3D } from 'three'
+import { AnimationMixer, LoopOnce, Mesh, Quaternion, SkinnedMesh, Vector3, type AnimationAction, type Object3D } from 'three'
 import { GLTFLoader, type GLTF } from 'three/addons/loaders/GLTFLoader.js'
 import { MeshoptDecoder } from 'three/addons/libs/meshopt_decoder.module.js'
 import { beforeAll, describe, expect, it } from 'vitest'
@@ -10,6 +10,10 @@ import { AVATAR, GAIT } from './characterConfig'
 import { LOCKS_FAR } from './avatarLod'
 import { AVATAR_CLIPS, HAND_BONE, measureBallSocket } from './ballSocket'
 import { measureSoleProbes } from './soleProbes'
+import { createFootLock, updateFootLock } from './footLock'
+import { pelvisDrop, solveLeg } from './legIk'
+import { createPoseGuard } from './poseGuard'
+import { FOOT_BASE, postureOf } from './posture'
 
 /** Contract between the Blender generator and the runtime, checked on the shipped file. */
 let gltf: GLTF
@@ -387,6 +391,173 @@ describe('avatar GLB', () => {
     for (const c of chains) {
       expect(gltf.scene.getObjectByName(`Lock${c}_1`)!.parent!.name).toBe('Head')
       expect(gltf.scene.getObjectByName(`Lock${c}_4`)).toBeTruthy()
+    }
+  })
+})
+
+/**
+ * The 5 SHOTS sequence as the runtime plays it (GltfAvatar): the basketball layer fades in over Idle,
+ * AimShot cross-fades into Shoot and Shoot into Celebrate, and after every mixer update the foot lock and
+ * the leg IK edit the legs. Returns, per frame and leg, the foot and knee heights and the knee angle.
+ */
+function playShotSequence(guarded: boolean) {
+  const scene = gltf.scene
+  const probes = soleProbes()
+  const legs = withRestPose(() => (['L', 'R'] as const).map((side, i) => {
+    const hip = scene.getObjectByName(`UpperLeg_${side}`)!, knee = scene.getObjectByName(`LowerLeg_${side}`)!
+    const foot = scene.getObjectByName(`Foot_${side}`)!
+    const restSole = Math.max(...probes[i]!.map((q) => foot.localToWorld(q.clone()).y))
+    const len = hip.getWorldPosition(new Vector3()).distanceTo(knee.getWorldPosition(new Vector3()))
+      + knee.getWorldPosition(new Vector3()).distanceTo(foot.getWorldPosition(new Vector3()))
+    return { hip, knee, foot, probes: probes[i]!, restSole, len, lock: createFootLock() }
+  }))
+  const pelvis = scene.getObjectByName('Hips')!
+  const guard = createPoseGuard([...legs.flatMap((l) => [l.hip, l.knee, l.foot]), pelvis])
+  let drop = 0
+  const up = new Vector3(0, 1, 0), hips = [new Vector3(), new Vector3()], targets = [new Vector3(), new Vector3()]
+  const mixer = new AnimationMixer(scene)
+  const clip = (n: string) => mixer.clipAction(gltf.animations.find((c) => c.name === n)!)
+  const idle = clip('Idle').play(), aim = clip('AimShot'), shoot = clip('Shoot'), celebrate = clip('Celebrate')
+  for (const a of [shoot, celebrate]) { a.setLoop(LoopOnce, 1); a.clampWhenFinished = true }
+  const dt = 1 / 60
+  // FiveShots: aim for 0.78 s, then the shot, then Celebrate once the ball is in (BASKET_FADE timings)
+  const plan: [number, AnimationAction | null, number][] = [[0, aim, 0.12], [0.78, shoot, 0.05], [1.9, celebrate, 0.15]]
+  let basketW = 0, current: AnimationAction | null = null, fade = 0.12
+  const rows: { t: number; side: number; foot: number; knee: number; angle: number; kneeFwd: number }[] = []
+  const H = new Vector3(), K = new Vector3(), A = new Vector3(), heel = new Vector3(), ball = new Vector3(), tgt = new Vector3()
+  for (let f = 0; f * dt < 3.6; f++) {
+    const t = f * dt
+    for (const [at, next, fd] of plan) {
+      if (next && Math.abs(t - at) < dt / 2) {
+        next.reset().play()
+        if (current && basketW > 0) current.crossFadeTo(next, fd, false)
+        current = next
+        fade = fd
+      }
+    }
+    basketW = Math.min(1, basketW + dt / fade)
+    for (const a of [aim, shoot, celebrate]) a.weight = basketW
+    idle.weight = 1 - basketW
+    if (guarded) guard.restore()
+    mixer.update(dt)
+    if (guarded) guard.capture()
+    scene.updateMatrixWorld(true)
+    // the runtime feet pass: lock each foot, lower the hips when a leg cannot reach, then the leg IK
+    legs.forEach((leg, k) => {
+      leg.foot.getWorldPosition(A)
+      heel.copy(leg.probes[0]!).applyMatrix4(leg.foot.matrixWorld)
+      ball.copy(leg.probes[1]!).applyMatrix4(leg.foot.matrixWorld)
+      const r = updateFootLock(leg.lock, { ankle: A, heel, ball, ground: leg.restSole, bodySpeed: 0,
+        otherStepping: legs[1 - k]!.lock.stepping, teleported: false, dt })
+      targets[k]!.set(r.x, r.y, r.z)
+    })
+    const need = pelvisDrop(legs.map((l, k) => [l.hip.getWorldPosition(hips[k]!), targets[k]!] as const), legs[0]!.len, up)
+    drop += (need - drop) * (1 - Math.exp(-(need > drop ? 30 : 6) * dt))
+    if (drop > 1e-4) {
+      pelvis.getWorldPosition(tgt).y -= drop
+      pelvis.position.copy(pelvis.parent!.worldToLocal(tgt))
+      pelvis.updateWorldMatrix(false, true)
+    }
+    legs.forEach((leg, k) => solveLeg(leg.hip, leg.knee, leg.foot, targets[k]!))
+    if (t < 0.3) continue // the basketball layer is still fading in over Idle
+    legs.forEach((leg, side) => {
+      leg.hip.getWorldPosition(H); leg.knee.getWorldPosition(K); leg.foot.getWorldPosition(A)
+      const angle = (H.clone().sub(K).angleTo(A.clone().sub(K)) * 180) / Math.PI
+      const axis = A.clone().sub(H).normalize()
+      const off = K.clone().sub(H).addScaledVector(axis, -K.clone().sub(H).dot(axis))
+      rows.push({ t, side, foot: A.y, knee: K.y, angle, kneeFwd: off.z })
+    })
+  }
+  mixer.stopAllAction()
+  mixer.uncacheRoot(scene)
+  withRestPose(() => undefined)
+  return rows
+}
+
+describe('avatar GLB: the shot with the runtime foot lock and leg IK', () => {
+  it('keeps each foot under its knee, the knee in an anatomical range and bending forward, through AimShot → Shoot → Celebrate', () => {
+    const rows = playShotSequence(true)
+    expect(rows.length).toBeGreaterThan(300)
+    const worst = (f: (r: (typeof rows)[number]) => number) => rows.reduce((m, r) => (f(r) > f(m) ? r : m))
+    const high = worst((r) => r.foot - r.knee)
+    expect(high.foot - high.knee, `foot over knee at ${high.t.toFixed(2)} s`).toBeLessThan(-0.3)
+    const bent = worst((r) => -r.angle)
+    expect(bent.angle, `knee angle at ${bent.t.toFixed(2)} s`).toBeGreaterThan(90)
+    expect(Math.max(...rows.map((r) => r.angle))).toBeLessThanOrEqual(180)
+    const back = worst((r) => -r.kneeFwd)
+    expect(back.kneeFwd, `knee bent backwards at ${back.t.toFixed(2)} s`).toBeGreaterThan(-0.005)
+  })
+})
+
+/** The side-view posture of a clip at `t` seconds (avatar space: faces +Z), and both ankles' z. */
+function postureAt(name: string, t: number) {
+  const scene = gltf.scene
+  const mixer = new AnimationMixer(scene)
+  mixer.clipAction(gltf.animations.find((c) => c.name === name)!).play()
+  mixer.setTime(t)
+  scene.updateMatrixWorld(true)
+  const at = (n: string) => scene.getObjectByName(n)!.getWorldPosition(new Vector3())
+  const p = postureOf(at)
+  const ankles = [at('Foot_L').z, at('Foot_R').z]
+  mixer.stopAllAction()
+  mixer.uncacheRoot(scene)
+  withRestPose(() => undefined)
+  return { ...p, ankles }
+}
+
+/** samples of a whole clip */
+const across = (name: string, n = 40) => {
+  const d = gltf.animations.find((c) => c.name === name)!.duration
+  return Array.from({ length: n }, (_, i) => postureAt(name, (i / n) * d))
+}
+const mean = (xs: number[]) => xs.reduce((a, b) => a + b, 0) / xs.length
+
+describe('avatar GLB: posture in the side view (plumb line)', () => {
+  it('stands upright at idle: trunk near vertical, shoulders over the hips, feet under them, weight over the feet', () => {
+    const s = across('Idle')
+    expect(mean(s.map((p) => p.trunk))).toBeGreaterThan(-1)
+    expect(mean(s.map((p) => p.trunk))).toBeLessThan(5)
+    expect(Math.min(...s.map((p) => p.trunk))).toBeGreaterThan(-3) // never leaning back
+    expect(mean(s.map((p) => p.shoulderOverHip))).toBeGreaterThan(-2)
+    expect(mean(s.map((p) => p.shoulderOverHip))).toBeLessThan(4)
+    // the ankles a few cm behind the hips, not 14 cm (legs slanting forward under a sway-back)
+    for (const p of s) {
+      expect(p.ankleOverHip).toBeGreaterThan(-8)
+      expect(p.ankleOverHip).toBeLessThan(-1)
+      expect(p.cogOverAnkles).toBeGreaterThan(0)
+      expect(p.cogOverAnkles).toBeLessThan(10)
+      expect(p.cogMargin).toBeGreaterThan(5) // well inside the feet, heel to push-off
+    }
+  })
+
+  it('walks with a nearly vertical trunk and runs leaning forward, never back', () => {
+    const walk = across('Walk').map((p) => p.trunk)
+    expect(mean(walk)).toBeGreaterThan(0)
+    expect(mean(walk)).toBeLessThan(8)
+    expect(Math.min(...walk)).toBeGreaterThan(-1)
+    const run = across('Run').map((p) => p.trunk)
+    expect(mean(run)).toBeGreaterThan(4)
+    expect(mean(run)).toBeLessThan(15)
+    expect(Math.min(...run)).toBeGreaterThan(0)
+  })
+
+  // tools/blender/render_menu_poses.py: POSES (clip, time in s)
+  const MENU: [string, string, number, boolean][] = [
+    ['about', 'Idle', 0.6, true], ['journey', 'Walk', 0.02, false], ['education', 'BasketballIdle', 0.5, true],
+    ['projects', 'Shoot', 0.42, true], ['experience', 'Run', 0.36, false], ['skills', 'Dribble', 0.12, true],
+    ['hobbies', 'Celebrate', 0.72, true], ['contact', 'Walk', 0.62, false],
+  ]
+  it.each(MENU)('menu pose %s (%s %s s): never leaning back, the weight over the feet', (_, clip, t, still) => {
+    const p = postureAt(clip, t)
+    expect(p.trunk).toBeGreaterThan(-2)
+    expect(p.trunk).toBeLessThan(20)
+    if (still) {
+      expect(p.cogMargin).toBeGreaterThan(3) // inside the base of the feet
+    } else {
+      // mid-stride: the centre of gravity between the rear heel and the front foot's push-off pivot
+      const back = Math.min(...p.ankles) - FOOT_BASE.heel, front = Math.max(...p.ankles) + FOOT_BASE.pivot
+      expect(p.cog.z).toBeGreaterThan(back)
+      expect(p.cog.z).toBeLessThan(front)
     }
   })
 })

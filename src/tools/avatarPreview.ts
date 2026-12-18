@@ -6,6 +6,8 @@
  * Ball: &ball=1 shows the ball on the right-hand socket (Dribble / AimShot / Shoot before the release)
  * Proportions: &grid=1 draws a grid behind the model, one thick line per head height from the floor
  * Level of detail: &lod=far shows the light version (default near, like the game up close)
+ * Posture: &plumb=1 draws the side-view plumb line (head, shoulders, hips, knees, ankles: red), the vertical
+ *   through the ankles (white) and the centre of gravity dropped to the floor (yellow), over the model
  */
 import {
   AnimationClip, AnimationMixer, Box3, BufferGeometry, CircleGeometry, Color, DirectionalLight, Float32BufferAttribute,
@@ -19,6 +21,7 @@ import { AVATAR_CLIPS, HAND_BONE, dribbleBallY, measureBallSocket } from '../gam
 import { applyGlasses, type GlassesStyle } from '../game/avatar/glasses'
 import { toonify } from '../game/avatar/toonify'
 import { toonRamp } from '../game/render/toon'
+import { postureOf } from '../game/avatar/posture'
 
 const params = new URLSearchParams(location.search)
 const variant = params.get('variant') ?? 'v1'
@@ -33,6 +36,7 @@ const showBall = params.get('ball') === '1'
 const showHair = params.get('hair') !== '0'
 const showGrid = params.get('grid') === '1'
 const lod = params.get('lod') === 'far' ? 'far' : 'near'
+const showPlumb = params.get('plumb') === '1'
 
 /** Proportion grid: a thick line per head height (from the floor), thin halves, and the centre line. */
 function proportionGrid(head: number, top: number) {
@@ -144,6 +148,27 @@ new GLTFLoader().setMeshoptDecoder(MeshoptDecoder).load(src, (gltf) => {
     grid = proportionGrid(head, box.max.y)
     scene.add(grid)
     Object.assign(window, { __heads: box.max.y / head, __head: head, __height: box.max.y })
+  }
+  if (showPlumb) {
+    gltf.scene.updateMatrixWorld(true)
+    const p = postureOf((n) => gltf.scene.getObjectByName(n)!.getWorldPosition(new Vector3()))
+    const seg = (pts: number[], color: string) => {
+      const g = new BufferGeometry()
+      g.setAttribute('position', new Float32BufferAttribute(pts, 3))
+      const l = new LineSegments(g, new LineBasicMaterial({ color, depthTest: false, transparent: true }))
+      l.renderOrder = 10
+      scene.add(l)
+    }
+    const line: number[] = []
+    for (let i = 1; i < p.line.length; i++) {
+      const a = p.line[i - 1]!, b = p.line[i]!
+      line.push(0, a.y, a.z, 0, b.y, b.z)
+    }
+    seg(line, '#ff3b3b')
+    const ankle = p.line[p.line.length - 1]!
+    seg([0, 0, ankle.z, 0, 1.85, ankle.z], '#ffffff')
+    seg([0, p.cog.y, p.cog.z, 0, 0, p.cog.z, -0.05, 0.005, p.cog.z, 0.05, 0.005, p.cog.z], '#ffd400')
+    Object.assign(window, { __posture: { ...p, line: undefined } })
   }
   const w = innerWidth
   const h = innerHeight

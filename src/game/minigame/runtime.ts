@@ -1,6 +1,7 @@
 import { Vector3, type Object3D } from 'three'
 import { BALL } from '../world/court'
 import type { BallState } from './ballPhysics'
+import { shotInput } from './shotInput'
 
 export type BasketClip = 'BasketballIdle' | 'Dribble' | 'AimShot' | 'Shoot' | 'Celebrate'
 
@@ -16,11 +17,12 @@ export const shotRuntime = {
   spinAxis: new Vector3(1, 0, 0),
   spinRate: 0,
   ball: null as BallState | null,
-  /** performance.now() when the button went down (-1 when not charging), and the gauge shown. */
-  chargeStart: -1,
-  gauge: 0,
-  /** Cursor in normalized device coordinates (the HUD writes it), and the aim error it gives (rad). */
-  cursor: { x: 0, y: 0 },
+  /** The charge and the cursor, shared with the HUD (shotInput), and the aim error they give (rad). */
+  get chargeStart() { return shotInput.chargeStart },
+  set chargeStart(v: number) { shotInput.chargeStart = v },
+  get gauge() { return shotInput.gauge },
+  set gauge(v: number) { shotInput.gauge = v },
+  cursor: shotInput.cursor,
   aim: 0,
   /** Clock time of the last basket (net reaction), or -Infinity. */
   netKickAt: -Infinity,

@@ -1,4 +1,4 @@
-import { AVATAR_CLIPS } from '../avatar/ballSocket'
+import { AVATAR_CLIPS } from '../avatar/avatarClips'
 import { FLOOR_TOP, HOOP } from '../world/court'
 
 type Vector3Like = { x: number; y: number; z: number }

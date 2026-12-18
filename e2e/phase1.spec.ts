@@ -117,7 +117,7 @@ test('recruiter mode never downloads the 3D chunk', async ({ page }) => {
   await nav.getByRole('button', { name: 'Projets' }).click()
   await expect(page.getByRole('heading', { name: 'RONFLEX' })).toBeVisible()
   await page.screenshot({ path: `${SHOTS}/09-recruiter.png` })
-  expect(scripts.some((u) => /Game-/.test(u))).toBe(false)
+  expect(scripts.filter((u) => /\/(Game|vendor-(three|r3f|rapier))-/.test(u))).toEqual([])
   expect(errors).toEqual([])
 })
 

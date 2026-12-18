@@ -2,7 +2,7 @@ import gsap from 'gsap'
 import { useEffect, useLayoutEffect, useMemo, useRef } from 'react'
 import { motion } from '../../design/tokens'
 import { MAX_SCORE, SHOT_COUNT, type ShotsState } from '../../game/minigame/fiveShots'
-import { shotRuntime } from '../../game/minigame/runtime'
+import { shotInput } from '../../game/minigame/shotInput'
 import { SHOT, SPOTS, gaugeAt, inPerfectZone } from '../../game/minigame/shot'
 import { useShots } from '../../game/minigame/useShots'
 import { useGameStore } from '../../store/useGameStore'
@@ -21,15 +21,15 @@ function useShotInput() {
     const press = () => {
       const { game, dispatch } = useShots.getState()
       if (game.step !== 'ready') return
-      shotRuntime.chargeStart = performance.now()
-      shotRuntime.gauge = 0
+      shotInput.chargeStart = performance.now()
+      shotInput.gauge = 0
       dispatch({ type: 'charge' })
     }
     const release = () => {
       const { game, dispatch } = useShots.getState()
-      if (game.step !== 'charging' || shotRuntime.chargeStart < 0) return
-      const gauge = gaugeAt((performance.now() - shotRuntime.chargeStart) / 1000)
-      shotRuntime.gauge = gauge
+      if (game.step !== 'charging' || shotInput.chargeStart < 0) return
+      const gauge = gaugeAt((performance.now() - shotInput.chargeStart) / 1000)
+      shotInput.gauge = gauge
       dispatch({ type: 'release', gauge })
     }
     const down = (e: PointerEvent) => {
@@ -39,8 +39,8 @@ function useShotInput() {
       if (e.button === 0) release()
     }
     const move = (e: PointerEvent) => {
-      shotRuntime.cursor.x = (e.clientX / window.innerWidth) * 2 - 1
-      shotRuntime.cursor.y = -((e.clientY / window.innerHeight) * 2 - 1)
+      shotInput.cursor.x = (e.clientX / window.innerWidth) * 2 - 1
+      shotInput.cursor.y = -((e.clientY / window.innerHeight) * 2 - 1)
     }
     const keyDown = (e: KeyboardEvent) => {
       if (e.code === 'Space' && !e.repeat && !inUi(e.target)) {
@@ -104,7 +104,7 @@ function IntroSweep() {
   )
 }
 
-/** Horizontal power gauge; the fill is driven every frame from shotRuntime (no re-render). */
+/** Horizontal power gauge; the fill is driven every frame from shotInput (no re-render). */
 function Gauge({ charging }: { charging: boolean }) {
   const fill = useRef<HTMLDivElement>(null)
   const meter = useRef<HTMLDivElement>(null)
@@ -112,7 +112,7 @@ function Gauge({ charging }: { charging: boolean }) {
   useEffect(() => {
     let raf = 0
     const tick = () => {
-      const g = charging ? shotRuntime.gauge : 0
+      const g = charging ? shotInput.gauge : 0
       if (fill.current) fill.current.style.transform = `scaleX(${g})`
       const perfect = charging && inPerfectZone(g)
       meter.current?.setAttribute('aria-valuenow', g.toFixed(2))

@@ -1,6 +1,6 @@
 import { AnimationClip, AnimationMixer, Matrix4, Vector3, type Object3D } from 'three'
 import { BALL } from '../world/court'
-import clips from './avatarClips.json'
+import { AVATAR_CLIPS } from './avatarClips'
 
 /**
  * Timings and ball anchors written by tools/blender/build_avatar.py (--clips-json) next to the GLB.
@@ -10,7 +10,7 @@ import clips from './avatarClips.json'
  * - dribble.letGo / dribble.floor: fractions of the Dribble cycle where the hand stops pushing
  *   and where the ball meets the floor.
  */
-export const AVATAR_CLIPS = clips
+export { AVATAR_CLIPS }
 
 export const HAND_BONE = 'Hand_R'
 

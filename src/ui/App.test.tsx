@@ -3,6 +3,7 @@ import userEvent from '@testing-library/user-event'
 import { beforeEach, describe, expect, it, vi } from 'vitest'
 import App from '../App'
 import { useGameStore } from '../store/useGameStore'
+import { useHelp } from '../store/useHelp'
 import type { DeviceEnv } from '../lib/device'
 
 // WebGL is not available in jsdom: the 3D world is replaced by a marker (unavoidable mock).
@@ -13,6 +14,8 @@ const phone: DeviceEnv = { search: '', coarsePointer: true, minSide: 390, webgl2
 
 beforeEach(() => {
   act(() => useGameStore.getState().toIntro())
+  // a returning visitor: the first-visit controls card is tested on its own (and below)
+  useHelp.setState({ open: false })
 })
 
 describe('intro', () => {
@@ -57,6 +60,15 @@ describe('recruiter mode', () => {
 })
 
 describe('in the world', () => {
+  it('shows the controls help on a first visit, and E there still means interact', async () => {
+    useHelp.setState({ open: true })
+    render(<App env={desktop} />)
+    act(() => useGameStore.getState().start())
+    expect(await screen.findByRole('region', { name: /commandes/i })).toBeInTheDocument()
+    await userEvent.keyboard('{Enter}')
+    expect(screen.queryByRole('region', { name: /commandes/i })).not.toBeInTheDocument()
+  })
+
   it('shows the interaction prompt for the nearby landmark', async () => {
     render(<App env={desktop} />)
     act(() => {

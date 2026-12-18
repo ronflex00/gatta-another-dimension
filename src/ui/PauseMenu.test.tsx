@@ -2,6 +2,7 @@ import { render, screen, within } from '@testing-library/react'
 import userEvent from '@testing-library/user-event'
 import { beforeEach, describe, expect, it } from 'vitest'
 import { useGameStore } from '../store/useGameStore'
+import { useHelp } from '../store/useHelp'
 import { PauseMenu } from './PauseMenu'
 
 const entries = () => within(screen.getByRole('navigation', { name: /pause/i })).getAllByRole('button')
@@ -13,7 +14,7 @@ describe('pause menu', () => {
     render(<PauseMenu />)
     expect(screen.getByRole('dialog', { name: /pause/i })).toBeInTheDocument()
     const names = entries().map((b) => b.textContent?.replace(/^\d+/, ''))
-    expect(names).toEqual(['Reprendre', 'Options', 'Mode recruteur', 'Accueil'])
+    expect(names).toEqual(['Reprendre', 'Options', 'Aide aux commandes', 'Mode recruteur', 'Accueil'])
     expect(entries()[0]).toHaveFocus()
     expect(entries()[0]).toHaveAttribute('aria-current', 'true')
   })
@@ -25,12 +26,12 @@ describe('pause menu', () => {
     expect(entries()[1]).toHaveAttribute('aria-current', 'true')
     expect(entries()[0]).not.toHaveAttribute('aria-current')
     await userEvent.keyboard('{ArrowUp}{ArrowUp}')
-    expect(entries()[3]).toHaveFocus()
+    expect(entries()[4]).toHaveFocus()
   })
 
   it('Enter opens the selected entry', async () => {
     render(<PauseMenu />)
-    await userEvent.keyboard('{ArrowDown}{ArrowDown}{Enter}')
+    await userEvent.keyboard('{ArrowDown}{ArrowDown}{ArrowDown}{Enter}')
     expect(useGameStore.getState().phase).toBe('recruiter')
   })
 
@@ -42,6 +43,14 @@ describe('pause menu', () => {
     expect(screen.queryByRole('dialog', { name: /options/i })).not.toBeInTheDocument()
     expect(useGameStore.getState().phase).toBe('paused')
     expect(entries()[1]).toHaveFocus()
+  })
+
+  it('Aide aux commandes resumes the game with the controls help shown again', async () => {
+    useHelp.setState({ open: false })
+    render(<PauseMenu />)
+    await userEvent.keyboard('{ArrowDown}{ArrowDown}{Enter}')
+    expect(useGameStore.getState().phase).toBe('explore')
+    expect(useHelp.getState().open).toBe(true)
   })
 
   it('shows the controls as a named list', () => {

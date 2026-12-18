@@ -2,6 +2,8 @@ import { useEffect } from 'react'
 import { sectionById } from '../data/portfolio'
 import type { InteractId } from '../game/interaction/zones'
 import { useGameStore } from '../store/useGameStore'
+import { ControlsHelp } from './help/ControlsHelp'
+import './frame.css'
 
 const promptLabel = (id: InteractId) => (id === 'ball' ? 'Ballon · 5 SHOTS' : sectionById(id).title)
 
@@ -34,6 +36,7 @@ export function Hud() {
       <p className="absolute bottom-5 left-6 bg-ink/75 px-2 py-1 font-mono text-xs text-cream">
         <kbd>ZQSD</kbd> bouger <kbd>Shift</kbd> courir <kbd>Souris</kbd> caméra <kbd>Molette</kbd> zoom <kbd>M</kbd> son
       </p>
+      <ControlsHelp />
       {nearby && (
         <div role="status" className="absolute bottom-24 left-1/2 flex -translate-x-1/2 items-stretch">
           <kbd className="flex items-center bg-yellow px-3 font-display text-3xl font-extrabold text-ink">E</kbd>

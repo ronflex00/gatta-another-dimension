@@ -285,3 +285,12 @@
   < 1 mm, soles < 2 mm, no foot let go), red on the old step (22 mm), green 3/3 repeats.
 - After: 0.000 mm drift, 0.00 mm sole variation, no step in every recording; idle sway kept (hips 29 mm).
 - Video: `docs/screenshots/phase-6/avatar-idle/idle-pieds-avant-apres.mp4` (step visible in the before half).
+
+## Session: 2026-12-18 (Phase 6 — controls help)
+- `store/useHelp.ts` (`gatta.help.seen.v1`), `ui/help/ControlsHelp.tsx` + `help.css`: non-modal card in the HUD on the
+  first visit; Enter or « C'est parti » dismisses it for good; the pause entry « Aide aux commandes » resumes with
+  it shown. `ui/controls.ts` holds the list used by the pause and the card.
+- Tests: store (4), card (4), pause (+1, entries updated), App (+1), seen failing first; e2e `controls-help.spec.ts`;
+  the other specs play as returning visitors (`pinQuality`). tsc OK, vitest 537/537, build OK, e2e 13/13.
+- Checked in the browser: card at 1440×900 and 1280×620, gone after Enter and after a reload, back from the pause,
+  no console error. Captures: `docs/screenshots/phase-6/aide/`.

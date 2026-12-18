@@ -1,0 +1,30 @@
+/* The first-visit controls card, in the street (inside the HUD's fixed layer, which is pointer-events: none). */
+.uhelp {
+  position: absolute;
+  left: 2.2rem;
+  top: 50%;
+  width: min(23rem, calc(100vw - 4.4rem));
+  pointer-events: auto;
+  translate: 0 -50%;
+  rotate: -1deg;
+  transform: none;
+  animation: uhelp-in 260ms var(--ease-snap, cubic-bezier(0.2, 0.9, 0.3, 1.2)) both;
+}
+.uhelp__kicker {
+  margin: 0 0 0.15rem;
+  color: var(--color-red);
+  font-family: var(--font-mono);
+  font-size: var(--text-small);
+  letter-spacing: 0.25em;
+  text-transform: uppercase;
+}
+.uhelp .ukeys li { font-size: 1rem; }
+.uhelp__goal { margin: var(--space-md) 0 0; font-size: 1rem; line-height: 1.45; }
+.uhelp__goal kbd { background: var(--color-ink); color: var(--color-cream); border-color: var(--color-ink); }
+.uhelp__ok { margin-top: var(--space-md); }
+.uhelp__ok kbd { margin-left: 0.4rem; }
+.uhelp__ok:focus-visible { outline: 3px solid var(--color-red); outline-offset: 3px; }
+@keyframes uhelp-in { from { opacity: 0; translate: -2rem -50%; } }
+.uhelp[data-reduce-motion] { animation: none; }
+@media (prefers-reduced-motion: reduce) { .uhelp { animation: none; } }
+@media (max-height: 640px) { .uhelp .ukeys { gap: 0.2rem; } .uhelp__goal { display: none; } }

@@ -1,6 +1,8 @@
 import { useCallback, useEffect, useLayoutEffect, useMemo, useRef, useState } from 'react'
 import { useGameStore } from '../store/useGameStore'
+import { useHelp } from '../store/useHelp'
 import { useSettings } from '../store/useSettings'
+import { CONTROLS } from './controls'
 import { buildEnter } from './menu/choreo'
 import { SlabMenu } from './menu/SlabMenu'
 import { TransitionManager } from './menu/transitions'
@@ -11,15 +13,6 @@ import { RansomTitle } from './recruiter/RansomTitle'
 import { useFocusTrap } from './useFocusTrap'
 import './frame.css'
 
-const KEYS: readonly [string, string][] = [
-  ['ZQSD · WASD · flèches', 'se déplacer'],
-  ['Shift', 'courir'],
-  ['Souris', 'tourner la caméra'],
-  ['Molette', 'zoom'],
-  ['E', 'interagir'],
-  ['M', 'couper le son'],
-  ['Échap', 'pause'],
-]
 
 /**
  * Pause, in the recruiter menu's grammar: the same diagonal list and selection slab (SlabMenu),
@@ -38,6 +31,7 @@ export function PauseMenu() {
   const entries = useMemo(() => [
     { label: 'Reprendre', run: () => { resume(); requestWorldPointerLock() } },
     { label: 'Options', run: () => setOptions(true) },
+    { label: 'Aide aux commandes', run: () => { useHelp.getState().show(); resume() } },
     { label: 'Mode recruteur', run: openRecruiter },
     { label: 'Accueil', run: toIntro },
   ], [resume, openRecruiter, toIntro])
@@ -69,7 +63,7 @@ export function PauseMenu() {
         <section className="ucard" aria-labelledby="pause-keys" data-piece>
           <h3 id="pause-keys" className="ucard__title">Commandes</h3>
           <ul className="ukeys" aria-label="Commandes">
-            {KEYS.map(([k, what]) => (
+            {CONTROLS.map(([k, what]) => (
               <li key={k}><kbd>{k}</kbd> <span>{what}</span></li>
             ))}
           </ul>

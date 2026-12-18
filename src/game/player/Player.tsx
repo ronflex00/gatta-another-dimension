@@ -10,7 +10,8 @@ import { ProceduralAvatar } from '../avatar/ProceduralAvatar'
 import { orbit } from '../camera/orbit'
 import { intentFromCodes, pressedKeys, type MoveIntent } from '../input/keymap'
 import { nearestZone, type Zone } from '../interaction/zones'
-import { GRAVITY, TURN_RATE, approachVelocity, dampAngle, desiredVelocity, facingYaw } from './movement'
+import { TURN_RATE, dampAngle, facingYaw } from './movement'
+import { stepPlayer } from './controllerStep'
 import { FRAME_ORDER } from '../frameOrder'
 import { SPAWN, playerState } from './playerState'
 
@@ -69,24 +70,12 @@ export function Player({ zones }: { zones: readonly Zone[] }) {
     const dt = w.timestep
     const playing = useGameStore.getState().phase === 'explore'
     const intent = playing ? intentFromCodes(pressedKeys) : IDLE
-    playerState.velocity = approachVelocity(playerState.velocity, desiredVelocity(intent, orbit.yaw), dt)
-    playerState.verticalSpeed = playerState.grounded ? -1 : playerState.verticalSpeed - GRAVITY * dt
-
-    controller.computeColliderMovement(col, {
-      x: playerState.velocity.x * dt,
-      y: playerState.verticalSpeed * dt,
-      z: playerState.velocity.z * dt,
-    })
-    const m = controller.computedMovement()
-    playerState.grounded = controller.computedGrounded()
-    const p = b.translation()
-    if (p.y < -20) {
+    if (b.translation().y < -20) {
       b.setTranslation({ x: SPAWN[0], y: SPAWN[1], z: SPAWN[2] }, true)
       playerState.verticalSpeed = 0
       return
     }
-    b.setNextKinematicTranslation({ x: p.x + m.x, y: p.y + m.y, z: p.z + m.z })
-    playerState.speed = Math.hypot(m.x, m.z) / dt
+    stepPlayer(controller, col, b, playerState, intent, orbit.yaw, dt)
   })
 
   // Render rate: read the interpolated transform, face the motion, detect nearby zones (before the avatar

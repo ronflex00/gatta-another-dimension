@@ -422,3 +422,67 @@ droite.
   - 29 668 triangles.
 - **Aplomb inchangé :** buste 0,4°, épaules au-dessus des hanches 0,4°, centre de gravité 13,2 cm à l'intérieur
   du polygone d'appui.
+
+## Idle : tremblement et pas spontané (2026-12-18)
+
+### Mesure
+- `tools/record-idle.mjs` enregistre chaque image pendant 20 s sans clavier ni souris, à trois endroits : place
+  (6, 6), disque jaune (0, −2) et terrain (4, −72). Il relève la capsule physique, la racine de l'avatar, la
+  vitesse, le point bas de chaque semelle, l'état du verrou de chaque pied, le sol lu sous chaque pied, la
+  rehausse et les poids idle/marche/course. `tools/plot-idle.py` trace les courbes. Les résultats sont dans
+  `docs/screenshots/phase-6/avatar-idle/` (`mesures.json`, `courbes-*.png`).
+- Téléporté puis laissé immobile, l'avatar ne bouge pas : 0,000 mm de dérive et aucun relâchement aux trois
+  endroits. Le bug n'apparaît qu'après un déplacement, c'est-à-dire comme un joueur s'arrête réellement :
+  - place, après une marche : la capsule dérive de 48 mm et la racine de 38 mm. Le pied gauche fait un pas
+    9,5 s après le relâchement de la touche ;
+  - disque jaune : dérive de 3 mm ;
+  - après une course avec le CPU ralenti ×4 : dérive de 5 à 12 mm et un pas à 3,7 s.
+
+### Cause : la capsule physique, pas la pose des pieds
+- Pendant la marche, le pas physique pousse la capsule vers le bas à 1 m/s à chaque pas, pour la garder au sol.
+  Le contrôleur de Rapier la laisse alors entrer dans sa marge (2 cm), voire dans le sol : sur la place, elle
+  descend à y = −0,023 au lieu de +0,020.
+- À l'arrêt, la poussée continue. Rapier ressort la capsule d'environ 0,1 mm par pas (6 mm/s). En haut de cette
+  remontée, il résout le contact par des sauts latéraux de 5 à 8 mm, soit des pics de vitesse de 0,4 à
+  0,5 m/s sans aucune entrée.
+- La vitesse ne retombe pas non plus exactement à zéro : l'approche est exponentielle, il reste 1e-5 m/s et
+  le contrôleur reçoit encore une demande de déplacement.
+- Les pieds verrouillés restent où ils sont posés pendant que le corps glisse sous eux. Leur glissement monte
+  par paliers jusqu'à 6,4 cm, au-delà du seuil de pas de repos (6 cm pendant 0,3 s), et le pied fait un pas.
+  Le « tremblement » visible, ce sont ces sauts, combinés à la rehausse qui suit la remontée de la capsule
+  (−38 mm en 6 s).
+- Reproduit hors navigateur, en Rapier seul avec les mêmes réglages : la capsule passe de 0,020 à 0,010
+  pendant la marche, puis fait un saut latéral de 7 mm 5,5 s après l'arrêt. Le rendu, l'interpolation et
+  l'avatar ne sont donc pas en cause.
+
+### Les causes proposées dans la demande, vérifiées une par une
+1. **Lecture du sol sur la pose** : ce n'est pas un raycast mais une grille (`surfaceAt`), qui ne peut pas
+   toucher l'avatar. À l'arrêt, le sol lu sous chaque pied varie de 0,00 mm. Rien n'est appliqué deux fois :
+   la rehausse élève la racine, et le sol de chaque pied se compare à la racine déjà élevée. Il n'y a pas de
+   boucle de rétroaction.
+2. **Verrouillage** : il réagit correctement, mais au corps qui glisse et non au transfert de poids. Sans
+   glissement, le glissement des pieds reste fixe (1 à 4 cm) pendant 20 s.
+3. **Dérive du clip idle** : aucune. Téléporté et immobile, les semelles et la racine varient de 0,00 mm sur 20 s.
+4. **Physique** : c'est la cause (voir plus haut).
+5. **Interpolation** : rien de visible. La capsule elle-même bouge entre les pas physiques.
+
+### Correctif
+- Pas physique, extrait dans `src/game/player/controllerStep.ts` :
+  - sans entrée et sous 2 cm/s, la vitesse vaut exactement zéro ;
+  - au sol, immobile et posé (moins de 0,5 mm de déplacement vertical au dernier pas), le contrôleur n'est plus
+    appelé et la capsule reste où elle s'est arrêtée ;
+  - la position de repos sert de clé de cache : si la capsule a été déplacée de l'extérieur (téléportation du
+    mini-jeu, réapparition), elle retombe normalement. Le contrôleur tourne alors deux pas avant de pouvoir
+    se figer de nouveau, parce que Rapier répond encore depuis l'ancienne place du collider au pas qui suit
+    une téléportation.
+  - la marche n'est pas modifiée : sans la poussée de 1 m/s, la capsule décroche en bas d'un trottoir
+    (9 images en l'air en simulation).
+- Sol des pieds : un pied verrouillé lit le sol sous sa position tenue, une seule fois, et le garde en cache
+  tant que son ancrage ne change pas. Un pied libre le lit sous la position animée.
+- Résultat, sur la fenêtre qui commence 1,5 s après l'arrêt :
+  - 0,000 mm de dérive de la capsule et de la racine, 0,00 mm de variation des semelles, aucun pas, aux trois
+    endroits et après une course avec le CPU ralenti ;
+  - la respiration et le transfert de poids restent : 29 mm aux hanches, 50 à 63 mm à la tête.
+- Limite : après une marche, la capsule peut rester jusqu'à 2 cm plus bas que sa marge. C'était déjà le cas
+  pendant la marche, et la rehausse le compense. Sur le disque jaune, cela fait 7,8 cm de rehausse, pour un
+  plafond `RISE_MAX` de 8 cm.

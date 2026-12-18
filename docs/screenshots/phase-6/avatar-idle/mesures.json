@@ -1,0 +1,216 @@
+{
+ "note": "Fenêtre : de 1,5 s après l'arrêt du corps jusqu'à la fin des 20 s enregistrées (Chromium + GPU, ~60 images/s). t_s compte depuis le relâchement de la touche. Enregistreur : tools/record-idle.mjs ; courbes : tools/plot-idle.py.",
+ "mesures": {
+  "avant": {
+   "place — marche puis arrêt": {
+    "fenetre_s": 17.0,
+    "derive_capsule_mm": 47.989,
+    "derive_racine_mm": 37.821,
+    "variation_semelles_mm": [
+     50.29,
+     0.56
+    ],
+    "variation_sol_lu_mm": [
+     0.0,
+     0.0
+    ],
+    "vitesse_max_m_s": 0.4778,
+    "pas_spontanes": [
+     {
+      "t_s": 9.54,
+      "pied": "G",
+      "glissement_m": 0.064
+     }
+    ]
+   },
+   "disc — marche puis arrêt": {
+    "fenetre_s": 16.4,
+    "derive_capsule_mm": 3.131,
+    "derive_racine_mm": 0.355,
+    "variation_semelles_mm": [
+     0.35,
+     0.35
+    ],
+    "variation_sol_lu_mm": [
+     0.0,
+     0.0
+    ],
+    "vitesse_max_m_s": 0.0006,
+    "pas_spontanes": []
+   },
+   "court — marche puis arrêt": {
+    "fenetre_s": 17.4,
+    "derive_capsule_mm": 0.03,
+    "derive_racine_mm": 0.03,
+    "variation_semelles_mm": [
+     0.0,
+     0.0
+    ],
+    "variation_sol_lu_mm": [
+     0.0,
+     0.0
+    ],
+    "vitesse_max_m_s": 0.0003,
+    "pas_spontanes": []
+   },
+   "place — course puis arrêt, CPU ×4": {
+    "fenetre_s": 17.4,
+    "derive_capsule_mm": 5.257,
+    "derive_racine_mm": 4.066,
+    "variation_semelles_mm": [
+     49.96,
+     0.35
+    ],
+    "variation_sol_lu_mm": [
+     0.0,
+     0.0
+    ],
+    "vitesse_max_m_s": 0.114,
+    "pas_spontanes": [
+     {
+      "t_s": 3.69,
+      "pied": "G",
+      "glissement_m": 0.063
+     }
+    ]
+   },
+   "disc — course puis arrêt, CPU ×4": {
+    "fenetre_s": 17.2,
+    "derive_capsule_mm": 11.934,
+    "derive_racine_mm": 8.586,
+    "variation_semelles_mm": [
+     0.35,
+     0.35
+    ],
+    "variation_sol_lu_mm": [
+     0.0,
+     0.0
+    ],
+    "vitesse_max_m_s": 0.4411,
+    "pas_spontanes": []
+   },
+   "place — téléporté, immobile": {
+    "fenetre_s": 18.5,
+    "derive_capsule_mm": 0.0,
+    "derive_racine_mm": 0.0,
+    "variation_semelles_mm": [
+     0.0,
+     0.0
+    ],
+    "variation_sol_lu_mm": [
+     0.0,
+     0.0
+    ],
+    "vitesse_max_m_s": 0,
+    "pas_spontanes": []
+   },
+   "disc — téléporté, immobile": {
+    "fenetre_s": 18.5,
+    "derive_capsule_mm": 0.0,
+    "derive_racine_mm": 0.0,
+    "variation_semelles_mm": [
+     0.0,
+     0.0
+    ],
+    "variation_sol_lu_mm": [
+     0.0,
+     0.0
+    ],
+    "vitesse_max_m_s": 0,
+    "pas_spontanes": []
+   },
+   "court — téléporté, immobile": {
+    "fenetre_s": 18.5,
+    "derive_capsule_mm": 0.0,
+    "derive_racine_mm": 0.0,
+    "variation_semelles_mm": [
+     0.0,
+     0.0
+    ],
+    "variation_sol_lu_mm": [
+     0.0,
+     0.0
+    ],
+    "vitesse_max_m_s": 0.0001,
+    "pas_spontanes": []
+   }
+  },
+  "apres": {
+   "place — marche puis arrêt": {
+    "fenetre_s": 17.9,
+    "derive_capsule_mm": 0.0,
+    "derive_racine_mm": 0.0,
+    "variation_semelles_mm": [
+     0.0,
+     0.0
+    ],
+    "variation_sol_lu_mm": [
+     0.0,
+     0.0
+    ],
+    "vitesse_max_m_s": 0,
+    "pas_spontanes": []
+   },
+   "disc — marche puis arrêt": {
+    "fenetre_s": 17.9,
+    "derive_capsule_mm": 0.0,
+    "derive_racine_mm": 0.0,
+    "variation_semelles_mm": [
+     0.0,
+     0.0
+    ],
+    "variation_sol_lu_mm": [
+     0.0,
+     0.0
+    ],
+    "vitesse_max_m_s": 0,
+    "pas_spontanes": []
+   },
+   "court — marche puis arrêt": {
+    "fenetre_s": 17.9,
+    "derive_capsule_mm": 0.0,
+    "derive_racine_mm": 0.0,
+    "variation_semelles_mm": [
+     0.0,
+     0.0
+    ],
+    "variation_sol_lu_mm": [
+     0.0,
+     0.0
+    ],
+    "vitesse_max_m_s": 0,
+    "pas_spontanes": []
+   },
+   "place — course puis arrêt, CPU ×4": {
+    "fenetre_s": 17.8,
+    "derive_capsule_mm": 0.0,
+    "derive_racine_mm": 0.0,
+    "variation_semelles_mm": [
+     0.0,
+     0.0
+    ],
+    "variation_sol_lu_mm": [
+     0.0,
+     0.0
+    ],
+    "vitesse_max_m_s": 0,
+    "pas_spontanes": []
+   },
+   "disc — course puis arrêt, CPU ×4": {
+    "fenetre_s": 17.8,
+    "derive_capsule_mm": 0.0,
+    "derive_racine_mm": 0.0,
+    "variation_semelles_mm": [
+     0.0,
+     0.0
+    ],
+    "variation_sol_lu_mm": [
+     0.0,
+     0.0
+    ],
+    "vitesse_max_m_s": 0,
+    "pas_spontanes": []
+   }
+  }
+ }
+}

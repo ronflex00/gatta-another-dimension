@@ -107,6 +107,7 @@ Rendering plan: static geometry merged into ONE vertex-coloured toon mesh (+ lit
 - [ ] 6.A Avatar motion + model checkpoint (see Phase 6.A below), then STOP for review
 - [x] Same style on pause, in-game overlays, mini-game result, HUD and the 7 other recruiter screens (2026-12-18): shared section cards, SlabMenu (pause + result), overlay in the screen grammar, captures in docs/screenshots/phase-6/ui-harmonie/. The options screen comes with the options menu below.
 - [x] Options menu (quality, master and effects volumes, mute, mouse sensitivity, invert Y, reduce motion) from the pause and from recruiter mode, stored per browser (2026-12-18)
+- [x] Idle regression (asked 2026-12-18): the body crept and stepped on its own after a stop; cause in the physics step (findings.md), body at rest no longer moved by the controller, floor cached under planted feet, Rapier unit test + e2e 20 s idle at 3 places, curves and video in docs/screenshots/phase-6/avatar-idle/
 - [ ] First-launch controls help
 - [ ] Original procedural music (Web Audio), variation near the court, autoplay-safe start
 - [ ] Loading screen with real progress

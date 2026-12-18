@@ -28,6 +28,9 @@ import { FRAME_ORDER } from '../frameOrder'
 import { OUTLINE_NAME, createOutlineMaterial, toonify } from './toonify'
 import { createPoseGuard } from './poseGuard'
 
+/** development, or `?debug` (Playwright on the production build): the feet pass publishes its state */
+const DEBUG_POSE = import.meta.env.DEV || (typeof window !== 'undefined' && new URLSearchParams(window.location.search).has('debug'))
+
 let pending: Promise<GLTF> | null = null
 
 /** Loads the avatar once (cached promise, shared by the preload and the player). */
@@ -289,6 +292,8 @@ export function GltfAvatar({ gltf }: { gltf: GLTF }) {
     hasRoot: false, rootX: 0, rootZ: 0, lod: 'near' as LodLevel, drop: 0,
     /** the body raised onto the visible floor (m), and the floor under the lower foot last frame */
     rise: 0, riseTarget: 0,
+    /** floor under each planted foot, read once where it is held (x, z of its anchor): not re-read while it stays */
+    floorAt: [null, null] as ({ x: number; z: number; probe: number; floor: number } | null)[],
   })
 
   useEffect(() => {
@@ -300,6 +305,7 @@ export function GltfAvatar({ gltf }: { gltf: GLTF }) {
     startLocomotion(rig.loco)
     s.hasRoot = false
     s.rise = s.riseTarget = 0
+    s.floorAt = [null, null]
     for (const leg of rig.legs ?? []) Object.assign(leg.lock, createFootLock())
     for (const lk of rig.locks?.chains ?? []) resetChain(lk.chain, lk.rest)
     if (root.current) root.current.userData.locomotion = 'Idle'
@@ -455,8 +461,18 @@ export function GltfAvatar({ gltf }: { gltf: GLTF }) {
         }
         leg.foot.getWorldQuaternion(footWQ)
         const toe = tmpV.set(0, 1, 0).applyQuaternion(footWQ) // the foot bone runs from the ankle to the toes
-        // this foot's floor: the higher of what is drawn under its heel and its push-off pivot
-        floors[k] = Math.max(playerState.surfaceAt(heelW.x, heelW.z), playerState.surfaceAt(ballW.x, ballW.z))
+        // this foot's floor: the higher of what is drawn under its heel and its push-off pivot. A planted
+        // foot reads it where it is held (not where the animation sways it), once: the floor under a held
+        // sole does not change until it lets go
+        const held = leg.lock.locked && !teleported ? leg.lock : null
+        const cached = s.floorAt[k]
+        if (held && cached && cached.x === held.anchor.x && cached.z === held.anchor.z && cached.probe === held.probe) {
+          floors[k] = cached.floor
+        } else {
+          const at = held?.drawn ?? [heelW, ballW]
+          floors[k] = Math.max(playerState.surfaceAt(at[0].x, at[0].z), playerState.surfaceAt(at[1].x, at[1].z))
+          s.floorAt[k] = held ? { x: held.anchor.x, z: held.anchor.z, probe: held.probe, floor: floors[k]! } : null
+        }
         const floorK = Math.max(rootPos.y, floors[k]!)
         const t = updateFootLock(leg.lock, {
           ankle: ankleW, heel: heelW, ball: ballW, ground: floorK + leg.restSole, bodySpeed: speed,
@@ -469,8 +485,8 @@ export function GltfAvatar({ gltf }: { gltf: GLTF }) {
           leg.foot.quaternion.copy(parentLeanQ.invert().multiply(footWQ))
           leg.foot.updateWorldMatrix(false, true)
         }
-        if (import.meta.env.DEV) {
-          // read by tools/record-avatar-motion.mjs
+        if (DEBUG_POSE) {
+          // read by tools/record-avatar-motion.mjs, tools/record-idle.mjs and e2e/idle-still.spec.ts
           const dbg = (g.userData.footLock ??= [null, null]) as unknown[]
           dbg[k] = { locked: leg.lock.locked, w: +t.weight.toFixed(3), step: leg.lock.stepping, probe: leg.lock.probe,
             slip: +Math.hypot(leg.lock.slip.x, leg.lock.slip.z).toFixed(3), animY: +(Math.min(heelW.y, ballW.y) - rootPos.y).toFixed(3), lean: leaning, drop: +s.drop.toFixed(3) }
@@ -494,6 +510,12 @@ export function GltfAvatar({ gltf }: { gltf: GLTF }) {
         rig.pelvis.updateWorldMatrix(false, true)
       }
       for (const p of pass) if (p.active || s.drop > 1e-4) solveLeg(p.leg.hip, p.leg.knee, p.leg.foot, p.target)
+      if (DEBUG_POSE) {
+        // read by tools/record-idle.mjs
+        g.userData.feet = { rise: s.rise, riseTarget: s.riseTarget, floors: [floors[0], floors[1]], physicsY, drop: s.drop,
+          speed, idleW: loco.Idle.weight, walkW: loco.Walk.weight, runW: loco.Run.weight,
+          targets: pass.map((p) => p.target.toArray()) }
+      }
     }
 
     // ---- locks: spring chains on bones (after the head's final pose)

@@ -12,6 +12,11 @@ export const playerState = {
   /** Horizontal speed actually achieved after collisions, m/s. */
   speed: 0,
   body: null as RapierRigidBody | null,
+  /** physics step bookkeeping (controllerStep.ts): where the body rests, steps before it may rest again,
+   * vertical move of the last controller step */
+  rest: null as { x: number; y: number; z: number } | null,
+  unsettled: 0,
+  lastDy: 0,
   /** When set (mini-game), the avatar faces this yaw instead of its motion. */
   lockYaw: null as number | null,
   /** Nearest point of interest (section door, ball) within a few metres: the avatar's head turns to it. */

@@ -271,3 +271,17 @@
 - Tests: store (4), orbit (1), bus (1), dialog (3), pause (1 + updated), recruiter (1), each seen failing first.
   tsc OK, vitest 521/521, build OK, e2e 11/11.
 - Captures: `docs/screenshots/phase-6/options/` (the pause one predates the opaque backdrop).
+
+## Session: 2026-12-18 (Phase 6 — idle regression)
+- Diagnosis: `tools/record-idle.mjs` (20 s, 3 places, every frame) + `tools/plot-idle.py`. Teleported idle was
+  already still; after a walk or a run the physics capsule crept 3-48 mm and a foot stepped 3.7-9.5 s after
+  the stop. Cause: the controller's 1 m/s downward push sinks the capsule while walking, and at rest Rapier
+  pushes it back out with sideways jumps; plus a residual micro-velocity. Reproduced in Rapier alone.
+- Fix: `src/game/player/controllerStep.ts` (step extracted from Player.tsx): zero velocity below 2 cm/s
+  without input; grounded, still and settled → no controller call, position-keyed (teleports fall again).
+  GltfAvatar: floor cached under a planted foot; foot debug state also under `?debug` for the e2e.
+- Tests: `controllerStep.test.ts` (6, Rapier: 20 s idle at 3 places after walk/run < 1 mm, teleport at rest,
+  landing on a raised slab, walk-off), seen failing first; `e2e/idle-still.spec.ts` (20 s, 3 places: root
+  < 1 mm, soles < 2 mm, no foot let go), red on the old step (22 mm), green 3/3 repeats.
+- After: 0.000 mm drift, 0.00 mm sole variation, no step in every recording; idle sway kept (hips 29 mm).
+- Video: `docs/screenshots/phase-6/avatar-idle/idle-pieds-avant-apres.mp4` (step visible in the before half).

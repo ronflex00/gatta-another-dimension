@@ -16,7 +16,7 @@
   color: var(--color-cream);
   font-family: var(--font-body);
 }
-.rmenu kbd {
+.rmenu kbd, .uframe kbd:not([class]) {
   display: inline-block;
   min-width: 1.6em;
   margin-inline: 0.15em;
@@ -264,7 +264,7 @@
   transform-origin: 0 100%;
 }
 .rscreen__title:focus, .rscreen__title:focus-visible { outline: none; }
-.rscreen__body { max-width: 60rem; padding: var(--space-lg) 0 var(--space-xl); }
+.rscreen__body { max-width: 74rem; padding: var(--space-lg) 0 var(--space-xl); }
 
 /* ---------- ransom-note titles ---------- */
 .ransom { font-family: var(--font-display); font-weight: 800; font-style: italic; line-height: 0.86; text-transform: uppercase; }
@@ -408,6 +408,7 @@
   .rbg__slab { width: 26vw; right: -10vw; }
   .rbg__stripe { display: none; }
   .rscreen { height: auto; padding: var(--space-md); overflow: visible; }
+  .rscreen__title { font-size: min(var(--text-mega), 12.5vw); }
   .rgallery { margin-inline: calc(-1 * var(--space-md)); padding-inline: var(--space-md) 20vw; }
   .rdock { position: sticky; bottom: 0; gap: var(--space-sm); padding: var(--space-md) var(--space-md) var(--space-sm); }
   .rdock__cv { padding: 0.3rem 0.7rem; font-size: 1rem; white-space: nowrap; }

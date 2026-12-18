@@ -245,3 +245,17 @@
   balance tests in `avatarAsset.test.ts` and `toonify.test.ts`. Sleeve/cargo 18.5 → 5.8, shoulders/thighs 1.25 → 1.11.
 - Plumb line: idle trunk 0.4°, shoulders over hips 0.4°, COG margin 13.2 cm (`measure-posture.mjs`).
 - Menu poses regenerated and checked. Captures: `docs/screenshots/phase-6/avatar-harmonie/`.
+
+## Session: 2026-12-18 (Phase 6 — same style across the UI)
+- `SectionContent` rebuilt as cards in the recruiter grammar (`sections.css`): fact sheet (about), numbered
+  steps (journey), cards (experience, education, projects), one card per skill group, stickers (hobbies),
+  big actions (contact). Used by the recruiter screens and the in-game overlays.
+- `SectionOverlay`: back button « Retour en ville », kicker, ransom title, panel cut on a diagonal over the
+  street (`overlay.css`); gsap.context + revert (a killed .from() left the panel off screen under StrictMode).
+- `menu/SlabMenu.tsx`: the recruiter list for short menus. Pause (with a controls card) and the 5 SHOTS result
+  (with a per-shot card) use it; `frame.css` holds their shared backdrop.
+- HUD: recruiter buttons and key chips. Phone: section titles capped at 12.5vw (they overflowed before).
+- Tests: SectionContent (6), PauseMenu (4), SectionOverlay (2), result menu (1), each seen failing first.
+  tsc OK, vitest 510/510, build OK, e2e 11/11 (phase1 + phase5 rerun after the last CSS edits: 5/5).
+- `tools/capture-ui.mjs`: every UI screen (intro, HUD, pause, overlays, recruiter screens, 5 SHOTS).
+  Before/after boards: `docs/screenshots/phase-6/ui-harmonie/`.

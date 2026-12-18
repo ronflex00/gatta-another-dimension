@@ -1,5 +1,5 @@
 import gsap from 'gsap'
-import { useEffect, useLayoutEffect, useRef } from 'react'
+import { useEffect, useLayoutEffect, useMemo, useRef } from 'react'
 import { motion } from '../../design/tokens'
 import { MAX_SCORE, SHOT_COUNT, type ShotsState } from '../../game/minigame/fiveShots'
 import { shotRuntime } from '../../game/minigame/runtime'
@@ -7,7 +7,9 @@ import { SHOT, SPOTS, gaugeAt, inPerfectZone } from '../../game/minigame/shot'
 import { useShots } from '../../game/minigame/useShots'
 import { useGameStore } from '../../store/useGameStore'
 import { useSettings } from '../../store/useSettings'
+import { SlabMenu } from '../menu/SlabMenu'
 import { motionAllowed } from '../motion'
+import '../frame.css'
 import { useFocusTrap } from '../useFocusTrap'
 
 const INTRO_STATIC = 1100 // ms, when motion is reduced
@@ -195,34 +197,45 @@ function Results({ game }: { game: ShotsState }) {
   const root = useRef<HTMLDivElement>(null)
   const dispatch = useShots((s) => s.dispatch)
   const exit = useGameStore((s) => s.exitMinigame)
+  const reduce = useSettings((s) => s.reduceMotion)
   useFocusTrap(root)
   const made = game.results.filter((r) => r.made).length
+  const entries = useMemo(() => [
+    { label: 'Rejouer', run: () => dispatch({ type: 'replay' }) },
+    { label: 'Retour en ville', run: exit },
+  ], [dispatch, exit])
   return (
-    <div data-shots-ui ref={root} role="dialog" aria-modal="true" aria-label="Résultat" className="pointer-events-auto absolute inset-0 flex cursor-auto items-center bg-ink/70 px-10 md:px-24">
-      <div className="w-full max-w-lg space-y-3">
-        <p className="font-mono text-sm uppercase tracking-[0.3em] text-cream/80">5 Shots Challenge · résultat</p>
-        <p className="font-display font-extrabold uppercase italic leading-none text-cream">
-          <span className="text-[clamp(5rem,12vw,9rem)] text-yellow">{game.score}</span>
-          <span className="ml-3 text-4xl">pts</span>
-        </p>
-        <p className="font-mono text-sm text-cream">
-          {made}/{SHOT_COUNT} paniers · max {MAX_SCORE} pts
-        </p>
-        <p className="font-display text-2xl font-bold uppercase italic text-cream">
-          Record : {game.best} pts
-          {game.newBest && <span className="ml-3 -skew-x-12 bg-red px-2 text-cream">Nouveau record !</span>}
-        </p>
-        <ol className="flex gap-2 pb-2" aria-label="Tirs">
-          {game.results.map((r, i) => (
-            <li key={i} title={SPOTS[i]?.label} className={`h-3 w-10 -skew-x-12 ${r.made ? 'bg-yellow' : 'bg-cream/25'}`} />
-          ))}
-        </ol>
-        <button className="slab block w-full bg-cream px-6 py-3 pr-10 text-left font-display text-3xl font-extrabold uppercase text-ink hover:bg-yellow" onClick={() => dispatch({ type: 'replay' })}>
-          Rejouer
-        </button>
-        <button className="slab block w-full bg-red px-6 py-3 pr-10 text-left font-display text-3xl font-extrabold uppercase text-cream hover:bg-yellow hover:text-ink" onClick={exit}>
-          Retour en ville
-        </button>
+    <div data-shots-ui ref={root} role="dialog" aria-modal="true" aria-label="Résultat" className="uframe ures pointer-events-auto cursor-auto" data-reduce-motion={reduce || undefined}>
+      <div className="ubg" aria-hidden="true">
+        <div className="ubg__dots" />
+        <div className="ubg__slab" />
+        <div className="ubg__stripe" />
+      </div>
+      <div className="ugrid">
+        <div>
+          <p className="ures__kicker">5 Shots Challenge · résultat</p>
+          <p className="ures__score">
+            <span className="ures__num">{game.score}</span>
+            <span className="ures__pts">pts</span>
+          </p>
+          <p className="ures__made">{made}/{SHOT_COUNT} paniers · max {MAX_SCORE} pts</p>
+          <p className="ures__best">
+            Record : {game.best} pts
+            {game.newBest && <span className="ures__new">Nouveau record !</span>}
+          </p>
+          <SlabMenu label="Suite" entries={entries} />
+        </div>
+        <section className="ucard" aria-labelledby="ures-shots">
+          <h3 id="ures-shots" className="ucard__title">Tirs</h3>
+          <ol className="ures__shots" aria-label="Tirs">
+            {game.results.map((r, i) => (
+              <li key={i} className={r.made ? 'is-made' : ''}>
+                <span className="ures__spot">{SPOTS[i]?.label ?? r.spot}</span>
+                <span className="ures__res">{r.made ? `+${r.points}` : 'raté'}</span>
+              </li>
+            ))}
+          </ol>
+        </section>
       </div>
     </div>
   )

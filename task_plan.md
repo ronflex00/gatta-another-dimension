@@ -4,7 +4,7 @@
 A desktop browser 3D portfolio. It is an original anime/cel-shaded urban district, explored in third person by a code-generated avatar of Gatta. It has a GATTA STREETBALL court with a "5 SHOTS CHALLENGE" mini-game, animated React overlays for the portfolio content, a recruiter mode and a mobile fallback page. It targets ~60 FPS.
 
 ## Next Step
-Phase 6.B items 1-2 (feet on the visible floor, top/bottom harmony) committed locally. Resume Phase 6: same style on the pause menu, options, in-game overlays, mini-game and the other recruiter screens. No push.
+Phase 6: options menu (quality, volumes, mute, sensitivity, invert Y, reduce motion) reachable from the pause SlabMenu and from recruiter mode, then the first-launch controls help. No push.
 
 ## Current Phase
 Phase 6 in progress (2026-12-16): 6.0 branding done, menu checkpoint done, waiting for review
@@ -105,7 +105,7 @@ Rendering plan: static geometry merged into ONE vertex-coloured toon mesh (+ lit
 - [x] CHECKPOINT: recruiter main menu + Projets screen, video and captures in docs/screenshots/phase-6/menus/
 - [x] Gatta's review of the checkpoint: menu and Projets style validated, court name « 221 COURT » kept (2026-12-16)
 - [ ] 6.A Avatar motion + model checkpoint (see Phase 6.A below), then STOP for review
-- [ ] Same style on pause, options, in-game overlays, mini-game, the other recruiter screens
+- [x] Same style on pause, in-game overlays, mini-game result, HUD and the 7 other recruiter screens (2026-12-18): shared section cards, SlabMenu (pause + result), overlay in the screen grammar, captures in docs/screenshots/phase-6/ui-harmonie/. The options screen comes with the options menu below.
 - [ ] Options menu (quality, volumes, mute, sensitivity, invert Y, reduce motion), first-launch controls help
 - [ ] Original procedural music (Web Audio), variation near the court, autoplay-safe start
 - [ ] Loading screen with real progress
@@ -148,6 +148,7 @@ Rendering plan: static geometry merged into ONE vertex-coloured toon mesh (+ lit
 | Pose guard instead of switching the IK off during the shot (2026-12-18) | The feet rising came from IK edits accumulating on held keyframes (three.js skips unchanged values), not from the IK itself; the foot lock already lets go in the air |
 | Feet on the visible floor via an avatar-side lookup of the floor slabs (`world/surface.ts`), not by moving the colliders (2026-12-18) | Colliders stay at y=0 ("ne touche pas au monde"); the avatar rises at most 8 cm, smoothed, over the slab it stands on |
 | One cloth look for every garment (2026-12-18) | Same toon ramp, shadow colour, tint and rim on wool, sleeves, cargo and sneakers; only skin keeps its warm shadow |
+| One SlabMenu for short menus (pause, 5 SHOTS result), one SectionContent for recruiter screens and in-game overlays (2026-12-18) | Same list, slab, choreography and sounds everywhere; a section's cards look identical in both modes |
 | Face lighting in the shader (fill from the camera, floor, hue lock), world untouched | A three.js light cannot target one object; the brief forbids touching the world |
 
 ## Errors Encountered

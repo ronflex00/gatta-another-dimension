@@ -19,20 +19,20 @@ export function Hud() {
   }, [note, clearNote])
 
   return (
-    <div className="pointer-events-none fixed inset-0 z-20 select-none">
+    <div className="uframe pointer-events-none fixed inset-0 z-20 select-none">
       <div className="absolute left-6 top-5 -skew-x-12 bg-ink/80 px-3 py-1 font-display text-lg font-extrabold uppercase italic tracking-wide">
         Gatta <span className="text-red">//</span> Another Dimension
       </div>
-      <div className="pointer-events-auto absolute right-6 top-5 flex gap-2">
-        <button onClick={openRecruiter} className="-skew-x-12 bg-cream px-3 py-1 font-mono text-xs font-medium uppercase text-ink hover:bg-yellow">
+      <div className="pointer-events-auto absolute right-6 top-5 flex gap-3">
+        <button type="button" onClick={openRecruiter} className="rbtn rbtn--cream">
           Mode recruteur
         </button>
-        <button onClick={pause} className="-skew-x-12 bg-red px-3 py-1 font-mono text-xs font-medium uppercase text-cream hover:bg-cream hover:text-ink">
-          Pause · Échap
+        <button type="button" onClick={pause} className="rbtn rbtn--ghost">
+          Pause <kbd>Échap</kbd>
         </button>
       </div>
-      <p className="absolute bottom-5 left-6 bg-ink/70 px-2 py-1 font-mono text-[11px] text-cream/85">
-        ZQSD/WASD · Shift courir · Souris caméra · Molette zoom · Échap pause
+      <p className="absolute bottom-5 left-6 bg-ink/75 px-2 py-1 font-mono text-xs text-cream">
+        <kbd>ZQSD</kbd> bouger <kbd>Shift</kbd> courir <kbd>Souris</kbd> caméra <kbd>Molette</kbd> zoom <kbd>M</kbd> son
       </p>
       {nearby && (
         <div role="status" className="absolute bottom-24 left-1/2 flex -translate-x-1/2 items-stretch">

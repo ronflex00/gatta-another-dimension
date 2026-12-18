@@ -1,4 +1,4 @@
-import { act, fireEvent, render, screen } from '@testing-library/react'
+import { act, fireEvent, render, screen, within } from '@testing-library/react'
 import userEvent from '@testing-library/user-event'
 import { beforeEach, describe, expect, it } from 'vitest'
 import { shotRuntime } from '../../game/minigame/runtime'
@@ -79,6 +79,21 @@ describe('5 SHOTS HUD', () => {
     for (let i = 0; i < 1; i++) dispatch({ type: 'introDone' })
     act(() => useShots.setState({ game: { ...useShots.getState().game, step: 'done' } }))
     await userEvent.click(screen.getByRole('button', { name: /retour en ville/i }))
+    expect(useGameStore.getState().phase).toBe('explore')
+  })
+
+  it('the result uses the menu list: Rejouer focused, the arrows move to Retour en ville, Enter runs it', async () => {
+    render(<ShotsHud />)
+    dispatch({ type: 'introDone' })
+    act(() => useShots.setState({ game: { ...useShots.getState().game, step: 'done' } }))
+    const list = within(screen.getByRole('navigation', { name: /suite/i }))
+    const [replay, town] = list.getAllByRole('button')
+    expect(replay).toHaveAccessibleName(/rejouer/i)
+    expect(replay).toHaveFocus()
+    expect(replay).toHaveAttribute('aria-current', 'true')
+    await userEvent.keyboard('{ArrowDown}')
+    expect(town).toHaveFocus()
+    await userEvent.keyboard('{Enter}')
     expect(useGameStore.getState().phase).toBe('explore')
   })
 

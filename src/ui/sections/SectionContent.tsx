@@ -3,127 +3,163 @@ import {
   type SectionId,
 } from '../../data/portfolio'
 import { Draft } from '../Draft'
+import './sections.css'
 
-const chip = 'inline-block border border-cream/25 px-2 py-0.5 font-mono text-xs text-cream/90'
-const card = 'relative border-l-4 border-red bg-cream/[0.04] p-4'
+const CONTEXT: Record<string, string> = { personnel: 'Projet perso', scolaire: 'Projet scolaire', professionnel: 'Projet pro' }
+const num = (i: number) => String(i + 1).padStart(2, '0')
 
+function Chips({ items, label }: { items: readonly string[]; label: string }) {
+  if (items.length === 0) return null
+  return (
+    <ul className="sc-chips" aria-label={label}>
+      {items.map((s) => <li key={s}>{s}</li>)}
+    </ul>
+  )
+}
+
+/**
+ * The content of a section, in the recruiter menu's grammar (cream cards cut at the corners, a hard
+ * offset shadow, ink type). The same markup fills the recruiter screens and the game's overlays.
+ */
 export function SectionContent({ id }: { id: SectionId }) {
   switch (id) {
     case 'about':
       return (
-        <div className="space-y-4">
-          <p className="font-display text-3xl font-bold uppercase leading-none text-cream">
-            {identity.name}
-          </p>
-          <p className="font-mono text-sm text-cyan">{identity.role} · {identity.location}</p>
-          <p className="max-w-prose text-lg leading-relaxed">
-            {identity.pitch}
+        <div className="sc-about">
+          <ul className="sc-card sc-sheet" aria-label="Fiche">
+            <li><span className="sc-sheet__k">Nom</span><span className="sc-sheet__v sc-sheet__v--name">{identity.name}</span></li>
+            <li><span className="sc-sheet__k">Rôle</span><span className="sc-sheet__v">{identity.role}</span></li>
+            <li><span className="sc-sheet__k">Lieu</span><span className="sc-sheet__v">{identity.location}</span></li>
+            <li>
+              <span className="sc-sheet__k">Alternance</span>
+              <span className="sc-sheet__v">
+                {identity.alternance ?? 'Détails à venir'}
+                {identity.alternance === null && <Draft status="draft" />}
+              </span>
+            </li>
+          </ul>
+          <blockquote className="sc-pitch">
+            <p>{identity.pitch}</p>
             <Draft status={identity.pitchStatus} />
-          </p>
-          <p className="text-sm text-cream/70">
-            Recherche d'alternance : {identity.alternance ?? 'détails à venir'}
-            {identity.alternance === null && <Draft status="draft" />}
-          </p>
+          </blockquote>
         </div>
       )
     case 'journey':
       return (
-        <ol className="space-y-3">
+        <ol className="sc-steps" aria-label="Étapes du parcours">
           {journey.map((step, i) => (
-            <li key={step.title} className={card}>
-              <span className="font-mono text-xs text-red">0{i + 1}</span>
-              <h3 className="font-display text-xl font-bold uppercase">{step.title}<Draft status={step.status} /></h3>
-              <p className="text-cream/80">{step.text}</p>
+            <li key={step.title} className="sc-card sc-step">
+              <span className="sc-num" aria-hidden="true">{num(i)}</span>
+              <h3 className="sc-h">{step.title}</h3>
+              <Draft status={step.status} />
+              <p className="sc-text">{step.text}</p>
             </li>
           ))}
         </ol>
       )
     case 'projects':
       return (
-        <ul className="grid gap-3 md:grid-cols-2">
-          {projects.map((p) => (
-            <li key={p.id} className={card}>
-              <span className="font-mono text-[11px] uppercase tracking-wider text-cyan">{p.context}</span>
-              <h3 className="font-display text-2xl font-bold uppercase leading-tight">{p.title}</h3>
+        <ul className="sc-grid" aria-label="Projets">
+          {projects.map((p, i) => (
+            <li key={p.id} className="sc-card">
+              <span className="sc-num" aria-hidden="true">{num(i)}</span>
+              <p className="sc-tag">{CONTEXT[p.context] ?? p.context}</p>
+              <h3 className="sc-h sc-h--pad">{p.title}</h3>
               <Draft status={p.status} />
-              <p className="mt-1 text-cream/85">{p.summary}</p>
-              {p.stack.length > 0 && (
-                <ul className="mt-2 flex flex-wrap gap-1.5">{p.stack.map((s) => <li key={s} className={chip}>{s}</li>)}</ul>
+              <p className="sc-text">{p.summary}</p>
+              <Chips items={p.stack} label="Technologies" />
+              {p.todo && <p className="sc-todo">À fournir : {p.todo}</p>}
+              {p.links.length > 0 && (
+                <p className="sc-links">
+                  {p.links.map((l) => (
+                    <a key={l.href} href={l.href} target="_blank" rel="noreferrer">{l.label} <span aria-hidden="true">↗</span></a>
+                  ))}
+                </p>
               )}
-              {p.todo && <p className="mt-2 font-mono text-xs text-yellow/90">À fournir : {p.todo}</p>}
-              {p.links.map((l) => (
-                <a key={l.href} href={l.href} target="_blank" rel="noreferrer" className="mt-2 inline-block font-mono text-sm text-cyan underline">
-                  {l.label} ↗
-                </a>
-              ))}
             </li>
           ))}
         </ul>
       )
     case 'experience':
       return (
-        <ul className="space-y-3">
+        <ul className="sc-grid" aria-label="Expériences">
           {experiences.map((x) => (
-            <li key={x.company} className={card}>
-              <span className="font-mono text-xs text-cyan">{x.period} · {x.place}</span>
-              <h3 className="font-display text-2xl font-bold uppercase">{x.company}</h3>
-              <p className="font-medium">{x.role}<Draft status={x.status} /></p>
-              <ul className="mt-1 list-inside list-disc text-cream/85">{x.missions.map((m) => <li key={m}>{m}</li>)}</ul>
-              <ul className="mt-2 flex flex-wrap gap-1.5">{x.stack.map((s) => <li key={s} className={chip}>{s}</li>)}</ul>
-              {x.confidential && <p className="mt-2 font-mono text-xs text-yellow/90">Projet professionnel : visuels non publiés.</p>}
+            <li key={x.company} className="sc-card">
+              <p className="sc-tag">{x.period} · {x.place}</p>
+              <h3 className="sc-h">{x.company}</h3>
+              <p className="sc-role">{x.role}<Draft status={x.status} /></p>
+              <ul className="sc-missions">{x.missions.map((m) => <li key={m}>{m}</li>)}</ul>
+              <Chips items={x.stack} label="Technologies" />
+              {x.confidential && <p className="sc-todo">Projet professionnel : visuels non publiés.</p>}
             </li>
           ))}
         </ul>
       )
     case 'education':
       return (
-        <ul className="space-y-3">
+        <ul className="sc-grid" aria-label="Formation">
           {education.map((e) => (
-            <li key={e.school} className={card}>
-              <span className="font-mono text-xs text-cyan">{e.period} · {e.place}</span>
-              <h3 className="font-display text-2xl font-bold uppercase">{e.school}</h3>
-              <p>{e.diploma}<Draft status={e.status} /></p>
+            <li key={e.school} className="sc-card">
+              <p className="sc-tag">{e.period} · {e.place}</p>
+              <h3 className="sc-h">{e.school}</h3>
+              <p className="sc-role">{e.diploma}<Draft status={e.status} /></p>
+              {e.note && <p className="sc-todo">{e.note}</p>}
             </li>
           ))}
         </ul>
       )
     case 'skills':
       return (
-        <div className="space-y-4">
+        <div className="sc-skills">
           <Draft status={skillsStatus} />
-          {skills.map((g) => (
-            <div key={g.label}>
-              <h3 className="font-display text-xl font-bold uppercase text-red">{g.label}</h3>
-              <ul className="mt-1 flex flex-wrap gap-1.5">{g.items.map((s) => <li key={s} className={chip}>{s}</li>)}</ul>
-            </div>
-          ))}
+          <div className="sc-grid sc-grid--tight">
+            {skills.map((g) => (
+              <section key={g.label} className="sc-card sc-group">
+                <h3 className="sc-group__label">{g.label}</h3>
+                <Chips items={g.items} label={g.label} />
+              </section>
+            ))}
+          </div>
         </div>
       )
     case 'hobbies':
       return (
-        <ul className="flex flex-wrap gap-2">
-          {hobbies.map((h) => (
-            <li key={h.label} className="-skew-x-6 bg-cream px-3 py-1 font-display text-xl font-bold uppercase text-ink">
+        <ul className="sc-stickers" aria-label="Loisirs">
+          {hobbies.map((h, i) => (
+            <li key={h.label} className={`sc-sticker sc-sticker--${i % 3}`}>
               {h.label}
+              <Draft status={h.status} />
             </li>
           ))}
         </ul>
       )
     case 'contact':
       return (
-        <div className="space-y-3 text-lg">
-          <p><a className="text-cyan underline" href={`mailto:${contact.email}`}>{contact.email}</a></p>
-          <p><a className="text-cyan underline" href={contact.github} target="_blank" rel="noreferrer">GitHub ↗</a></p>
-          <p>
-            <a className="text-cyan underline" href={contact.linkedin} target="_blank" rel="noreferrer">LinkedIn ↗</a>
-            <Draft status={contact.linkedinStatus} />
-          </p>
+        <div className="sc-contact">
+          <ul className="sc-actions" aria-label="Me contacter">
+            <li>
+              <a className="sc-action sc-action--red" href={`mailto:${contact.email}`}>
+                <span className="sc-action__k">E-mail</span><span className="sc-action__v">{contact.email}</span>
+              </a>
+            </li>
+            <li>
+              <a className="sc-action" href={contact.github} target="_blank" rel="noreferrer">
+                <span className="sc-action__k">GitHub</span><span className="sc-action__v" aria-hidden="true">↗</span>
+              </a>
+            </li>
+            <li>
+              <a className="sc-action" href={contact.linkedin} target="_blank" rel="noreferrer">
+                <span className="sc-action__k">LinkedIn</span><span className="sc-action__v" aria-hidden="true">↗</span>
+              </a>
+              <Draft status={contact.linkedinStatus} />
+            </li>
+          </ul>
           {contact.cvPdf ? (
-            <a className="inline-block bg-red px-4 py-2 font-display text-xl font-bold uppercase text-cream" href={contact.cvPdf} download>
-              Télécharger mon CV
+            <a className="sc-action sc-action--yellow" href={contact.cvPdf} download>
+              <span className="sc-action__k">Télécharger mon CV</span>
             </a>
           ) : (
-            <p className="font-mono text-sm text-yellow/90">CV PDF bientôt disponible.</p>
+            <p className="sc-soon">CV PDF bientôt disponible.</p>
           )}
         </div>
       )

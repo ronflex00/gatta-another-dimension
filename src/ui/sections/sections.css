@@ -1,0 +1,178 @@
+/*
+ * Section content, in the recruiter menu's grammar: cream cards cut at two corners, a hard offset
+ * shadow (red, yellow on the cards that lead), ink type, mono tags. Only token variables.
+ * Used by the recruiter screens (.rscreen__body) and the game's overlays (.ovl__body).
+ */
+
+.sc-card {
+  position: relative;
+  isolation: isolate;
+  display: flex;
+  flex-direction: column;
+  align-items: flex-start;
+  gap: var(--space-sm);
+  margin: 0;
+  padding: var(--space-lg) var(--space-lg) var(--space-lg);
+  color: var(--color-ink);
+  list-style: none;
+}
+.sc-card::before, .sc-card::after {
+  content: '';
+  position: absolute;
+  inset: 0;
+  clip-path: polygon(0 0, calc(100% - 1.5rem) 0, 100% 1.5rem, 100% 100%, 1.5rem 100%, 0 calc(100% - 1.5rem));
+}
+.sc-card::before { z-index: -1; background: var(--color-cream); }
+.sc-card::after { z-index: -2; background: var(--color-red); transform: translate(8px, 8px); }
+.sc-card:nth-child(3n + 1)::after { background: var(--color-yellow); }
+
+.sc-num {
+  position: absolute;
+  top: 0.35rem;
+  right: 1.9rem;
+  color: var(--color-red);
+  font-family: var(--font-display);
+  font-size: 3rem;
+  font-weight: 800;
+  font-style: italic;
+  line-height: 1;
+}
+.sc-tag {
+  margin: 0;
+  padding: 0.1rem 0.45rem;
+  background: var(--color-ink);
+  color: var(--color-cream);
+  font-family: var(--font-mono);
+  font-size: var(--text-micro);
+  letter-spacing: 0.1em;
+  text-transform: uppercase;
+}
+.sc-h {
+  margin: var(--space-xs) 0 0;
+  font-family: var(--font-display);
+  font-size: 1.9rem;
+  font-weight: 800;
+  font-style: italic;
+  line-height: 0.95;
+  text-transform: uppercase;
+}
+.sc-h--pad { padding-right: 3.2rem; }
+.sc-role { margin: 0; font-size: var(--text-lead); font-weight: 500; line-height: 1.3; }
+.sc-text { margin: 0; font-size: var(--text-body); line-height: 1.5; }
+.sc-missions { margin: 0; padding-left: 1.1rem; list-style: square; font-size: var(--text-body); line-height: 1.45; }
+.sc-missions li::marker { color: var(--color-red-deep); }
+.sc-chips { display: flex; flex-wrap: wrap; gap: var(--space-xs); margin: auto 0 0; padding: var(--space-xs) 0 0; list-style: none; }
+.sc-chips li { padding: 0.12rem 0.45rem; border: 1.5px solid var(--color-ink); font-family: var(--font-mono); font-size: var(--text-small); }
+.sc-todo { margin: 0; color: var(--color-red-deep); font-family: var(--font-mono); font-size: var(--text-small); }
+.sc-links { display: flex; flex-wrap: wrap; gap: var(--space-md); margin: 0; }
+.sc-links a { color: var(--color-ink); font-family: var(--font-mono); font-size: var(--text-small); font-weight: 500; text-decoration: underline; text-underline-offset: 3px; }
+
+/* grids of cards */
+.sc-grid {
+  display: grid;
+  grid-template-columns: repeat(auto-fill, minmax(min(100%, 19rem), 1fr));
+  gap: var(--space-xl) var(--space-lg);
+  margin: 0;
+  padding: 0 var(--space-sm) var(--space-sm) 0;
+  list-style: none;
+}
+.sc-grid--tight { gap: var(--space-lg); }
+.sc-grid > :nth-child(2n) { transform: rotate(0.8deg) translateY(0.6rem); }
+.sc-grid > :nth-child(2n + 1) { transform: rotate(-0.6deg); }
+
+/* about: a fact sheet and the pitch */
+.sc-about { display: grid; grid-template-columns: minmax(0, 1.1fr) minmax(0, 1fr); gap: var(--space-xl); align-items: start; }
+.sc-sheet { gap: 0; padding: var(--space-md) var(--space-lg); transform: rotate(-1deg); }
+.sc-sheet li { display: grid; grid-template-columns: 7.5rem minmax(0, 1fr); align-items: baseline; gap: var(--space-md); width: 100%; padding: 0.55rem 0; border-bottom: 2px solid var(--color-ink); }
+.sc-sheet li:last-child { border-bottom: 0; }
+.sc-sheet__k { color: var(--color-red-deep); font-family: var(--font-mono); font-size: var(--text-small); letter-spacing: 0.14em; text-transform: uppercase; }
+.sc-sheet__v { font-size: var(--text-lead); font-weight: 500; line-height: 1.3; }
+.sc-sheet__v--name { font-family: var(--font-display); font-size: 1.9rem; font-weight: 800; font-style: italic; line-height: 1; text-transform: uppercase; }
+.sc-pitch {
+  margin: var(--space-md) 0 0;
+  padding: var(--space-md) 0 var(--space-md) var(--space-lg);
+  border-left: 6px solid var(--color-red);
+}
+.sc-pitch p { margin: 0 0 var(--space-sm); color: var(--color-cream); font-size: clamp(1.3rem, 1.9vw, 1.75rem); font-weight: 500; line-height: 1.35; }
+
+/* journey: numbered steps on a diagonal */
+.sc-steps {
+  display: grid;
+  grid-template-columns: repeat(auto-fit, minmax(min(100%, 14rem), 1fr));
+  gap: var(--space-lg);
+  margin: 0;
+  padding: 0 var(--space-sm) var(--space-xl) 0;
+  counter-reset: step;
+}
+.sc-step { min-height: 13rem; }
+.sc-step .sc-h { padding-right: 3rem; font-size: 1.6rem; }
+.sc-steps > :nth-child(1) { transform: translateY(2.4rem) rotate(-1.5deg); }
+.sc-steps > :nth-child(2) { transform: translateY(1.6rem) rotate(1deg); }
+.sc-steps > :nth-child(3) { transform: translateY(0.8rem) rotate(-0.8deg); }
+.sc-steps > :nth-child(4) { transform: rotate(1.2deg); }
+
+/* skills: one card per group, the label on a red slab */
+.sc-skills { display: grid; gap: var(--space-md); justify-items: start; }
+.sc-skills > .sc-grid { width: 100%; }
+.sc-group { gap: var(--space-sm); }
+.sc-group__label {
+  margin: 0 0 var(--space-xs);
+  padding: 0.1rem 0.9rem 0.1rem 0.5rem;
+  background: var(--color-red);
+  color: var(--color-ink);
+  font-family: var(--font-display);
+  font-size: 1.5rem;
+  font-weight: 800;
+  font-style: italic;
+  text-transform: uppercase;
+  clip-path: polygon(0 0, 100% 0, calc(100% - 0.7rem) 100%, 0 100%);
+}
+.sc-group .sc-chips { margin-top: 0; }
+
+/* hobbies: stickers slapped on */
+.sc-stickers { display: flex; flex-wrap: wrap; align-items: center; gap: var(--space-lg) var(--space-xl); margin: var(--space-lg) 0 0; padding: 0; list-style: none; }
+.sc-sticker {
+  padding: 0.3rem 1.1rem 0.4rem;
+  font-family: var(--font-display);
+  font-size: clamp(2rem, 3.4vw, 3.2rem);
+  font-weight: 800;
+  font-style: italic;
+  line-height: 1;
+  text-transform: uppercase;
+  box-shadow: var(--shadow-hard);
+}
+.sc-sticker--0 { background: var(--color-cream); color: var(--color-ink); transform: rotate(-4deg); box-shadow: 6px 6px 0 var(--color-red); }
+.sc-sticker--1 { background: var(--color-red); color: var(--color-ink); transform: rotate(3deg); box-shadow: 6px 6px 0 var(--color-cream); }
+.sc-sticker--2 { background: var(--color-yellow); color: var(--color-ink); transform: rotate(-2deg); box-shadow: 6px 6px 0 var(--color-red); }
+
+/* contact: big actions */
+.sc-contact { display: grid; gap: var(--space-xl); justify-items: start; }
+.sc-actions { display: flex; flex-wrap: wrap; align-items: center; gap: var(--space-lg); margin: 0; padding: 0; list-style: none; }
+.sc-actions li { display: flex; align-items: center; gap: var(--space-xs); }
+.sc-action {
+  display: inline-flex;
+  align-items: baseline;
+  gap: var(--space-md);
+  padding: 0.55rem 1.4rem;
+  background: var(--color-cream);
+  color: var(--color-ink);
+  font-family: var(--font-display);
+  font-size: clamp(1.6rem, 2.4vw, 2.3rem);
+  font-weight: 800;
+  font-style: italic;
+  text-decoration: none;
+  text-transform: uppercase;
+  box-shadow: var(--shadow-hard-red);
+  transform: skewX(-8deg);
+}
+.sc-action--red { background: var(--color-red); box-shadow: var(--shadow-hard-cream); }
+.sc-action--yellow { background: var(--color-yellow); }
+.sc-action:hover { background: var(--color-yellow); }
+.sc-action__v { font-family: var(--font-mono); font-size: var(--text-body); font-style: normal; font-weight: 500; text-transform: none; }
+.sc-soon { margin: 0; padding: 0.2rem 0.6rem; background: var(--color-yellow); color: var(--color-ink); font-family: var(--font-mono); font-size: var(--text-small); transform: rotate(-2deg); }
+
+@media (max-width: 63.99rem) {
+  .sc-about { grid-template-columns: minmax(0, 1fr); }
+  .sc-steps > * { transform: none !important; }
+  .sc-sheet li { grid-template-columns: 6rem minmax(0, 1fr); }
+}

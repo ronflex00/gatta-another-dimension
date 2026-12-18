@@ -1,0 +1,67 @@
+/*
+ * In-game section overlay: the recruiter screen's grammar over the street. The panel's right edge is
+ * cut on a diagonal with a red band, so the street stays visible behind it. Token variables only.
+ */
+.ovl { position: fixed; inset: 0; z-index: 30; color: var(--color-cream); font-family: var(--font-body); }
+.ovl__backdrop { position: absolute; inset: 0; background: color-mix(in srgb, var(--color-ink) 55%, transparent); }
+.ovl__panel {
+  position: absolute;
+  inset: 0 auto 0 0;
+  width: min(86vw, 82rem);
+  filter: drop-shadow(14px 0 0 var(--color-red));
+}
+.ovl__bg, .ovl__scroll {
+  position: absolute;
+  inset: 0;
+  clip-path: polygon(0 0, 100% 0, calc(100% - 9vw) 100%, 0 100%);
+}
+.ovl__bg { overflow: hidden; background: var(--color-ink); }
+.ovl__dots {
+  position: absolute;
+  inset: -2rem;
+  background-image: radial-gradient(var(--color-cream) 1.1px, transparent 1.6px);
+  background-size: 16px 16px;
+  opacity: 0.07;
+  animation: rbg-drift 14s linear infinite;
+}
+.ovl__stripe {
+  position: absolute;
+  /* parallel to the cut edge (9vw across the height: about 8°), just inside it */
+  top: -5vh;
+  right: 6.6vw;
+  width: 0.9rem;
+  height: 110vh;
+  background: var(--color-yellow);
+  transform: rotate(8deg);
+  opacity: 0.85;
+}
+.ovl__scroll {
+  overflow-y: auto;
+  padding: var(--space-lg) calc(9vw + var(--space-xl)) var(--space-xxl) var(--space-xl);
+  scrollbar-color: var(--color-red) transparent;
+  scrollbar-width: thin;
+}
+.ovl__head { display: grid; justify-items: start; gap: var(--space-xs); }
+.ovl__kicker {
+  margin: var(--space-sm) 0 0;
+  color: var(--color-red);
+  font-family: var(--font-mono);
+  font-size: var(--text-small);
+  letter-spacing: 0.25em;
+  text-transform: uppercase;
+}
+.ovl__title {
+  margin: var(--space-md) 0 var(--space-sm);
+  font-size: min(var(--text-title), 14vh);
+  transform: rotate(-3deg) translateX(-0.04em);
+  transform-origin: 0 100%;
+}
+.ovl__body { max-width: 66rem; padding-top: var(--space-xl); }
+
+@media (max-width: 63.99rem) {
+  .ovl__panel { width: 100vw; filter: none; }
+  .ovl__bg, .ovl__scroll { clip-path: none; }
+  .ovl__scroll { padding: var(--space-md); }
+  .ovl__stripe { display: none; }
+  .ovl__title { font-size: min(var(--text-title), 12.5vw); }
+}

@@ -9,7 +9,7 @@ interface Props {
   onBack: () => void
 }
 
-/** Provisional screen for the sections not yet restyled (checkpoint: Projets comes first). */
+/** A section screen: the shared frame, then the section's cards (the same ones as in the game's overlays). */
 export function SectionScreen({ id, manager, onBack }: Props) {
   return (
     <ScreenFrame id={id} manager={manager} onBack={onBack}>

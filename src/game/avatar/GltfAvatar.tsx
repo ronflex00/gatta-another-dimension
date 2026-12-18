@@ -12,6 +12,7 @@ import { playerState } from '../player/playerState'
 import { eyeOpenness } from './blink'
 import { LEAN, LOOK, leanTarget, lookAngles, pickLookTarget } from './bodyMotion'
 import { firstLoadable } from './avatarSource'
+import { useLoading } from '../../store/useLoading'
 import { AVATAR, GAIT, type Locomotion } from './characterConfig'
 import { HAND_BONE, measureBallSocket } from './ballSocket'
 import { applyGlasses } from './glasses'
@@ -35,7 +36,13 @@ let pending: Promise<GLTF> | null = null
 
 /** Loads the avatar once (cached promise, shared by the preload and the player). */
 export function loadAvatar(): Promise<GLTF> {
-  pending ??= firstLoadable(AVATAR.urls, (url) => new GLTFLoader().setMeshoptDecoder(MeshoptDecoder).loadAsync(url))
+  if (!pending) {
+    // the loading screen follows the bytes, and waits until the avatar loaded or fell back
+    const report = (e: ProgressEvent) => useLoading.getState().report('avatar', e.loaded, e.lengthComputable ? e.total : 0)
+    pending = firstLoadable(AVATAR.urls, (url) => new GLTFLoader().setMeshoptDecoder(MeshoptDecoder).loadAsync(url, report))
+    const settle = () => useLoading.getState().settleAvatar()
+    pending.then(settle, settle)
+  }
   return pending
 }
 

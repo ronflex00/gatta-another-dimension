@@ -3,9 +3,10 @@ import { useLayoutEffect, useRef } from 'react'
 import { identity } from '../data/portfolio'
 import { motion } from '../design/tokens'
 import { useGameStore } from '../store/useGameStore'
+import { loadWorld } from '../lib/worldLoader'
 import { motionAllowed } from './motion'
 
-const preloadWorld = () => void import('../game/Game')
+const preloadWorld = () => void loadWorld().catch(() => undefined)
 
 export function Intro() {
   const root = useRef<HTMLDivElement>(null)

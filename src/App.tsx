@@ -10,10 +10,12 @@ import { SectionOverlay } from './ui/overlay/SectionOverlay'
 import { useGlobalKeys } from './ui/useGlobalKeys'
 import { useMusic } from './audio/useMusic'
 import { LoadingScreen } from './ui/LoadingScreen'
+import { loadWorld } from './lib/worldLoader'
+import { useLoading, worldReady } from './store/useLoading'
 import { ShotsHud } from './ui/minigame/ShotsHud'
 
 // The 3D world is a separate chunk: recruiter mode and the phone page never download it.
-const Game = lazy(() => import('./game/Game'))
+const Game = lazy(loadWorld)
 
 export default function App({ env }: { env?: DeviceEnv }) {
   const [device] = useState(() => env ?? readDeviceEnv(window))
@@ -21,6 +23,7 @@ export default function App({ env }: { env?: DeviceEnv }) {
   const phase = useGameStore((s) => s.phase)
   const overlay = useGameStore((s) => s.overlay)
   const worldLoaded = useGameStore((s) => s.worldLoaded)
+  const ready = useLoading(worldReady)
 
   useGlobalKeys(!fallback)
   useMusic(!fallback)
@@ -34,12 +37,13 @@ export default function App({ env }: { env?: DeviceEnv }) {
   return (
     <>
       {worldLoaded && (
-        <Suspense fallback={<LoadingScreen />}>
+        <Suspense fallback={null}>
           <Game />
         </Suspense>
       )}
+      {worldLoaded && !ready && phase !== 'recruiter' && <LoadingScreen />}
       {phase === 'intro' && <Intro />}
-      {phase === 'explore' && <Hud />}
+      {phase === 'explore' && ready && <Hud />}
       {phase === 'minigame' && <ShotsHud />}
       {phase === 'paused' && <PauseMenu />}
       {phase === 'overlay' && overlay && <SectionOverlay id={overlay} />}

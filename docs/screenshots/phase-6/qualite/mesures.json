@@ -1,0 +1,7 @@
+{
+  "date": "2026-12-18",
+  "scenario": "dev server, Chromium headless (SwiftShader), mode auto, ready + 1.5 s, then setAutoLow() as the FPS watch does; programs counted with renderer.info.programs, 5 frames after the switch",
+  "sans_precompilation": { "runs": [[36, 58], [35, 57], [35, 57]], "programmes_compiles_au_passage": 22, "materiaux_recompiles": 30 },
+  "avec_precompilation": { "runs": [[68, 68], [68, 68], [68, 68]], "programmes_compiles_au_passage": 0, "materiaux_recompiles": 0 },
+  "note": "Frame times under SwiftShader (median 170-190 ms per frame) are too noisy to measure the hitch in ms; the number of shader programs built at the switch is the cause and is measured exactly."
+}

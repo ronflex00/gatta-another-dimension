@@ -4,10 +4,24 @@ import { beforeEach, describe, expect, it, vi } from 'vitest'
 import App from '../App'
 import { useGameStore } from '../store/useGameStore'
 import { useHelp } from '../store/useHelp'
+import { READY_FRAMES, useLoading } from '../store/useLoading'
 import type { DeviceEnv } from '../lib/device'
 
-// WebGL is not available in jsdom: the 3D world is replaced by a marker (unavoidable mock).
-vi.mock('../game/Game', () => ({ default: () => <div data-testid="world" /> }))
+// WebGL is not available in jsdom: the 3D world is replaced by a marker (unavoidable mock). Like the real
+// world, it reports itself drawn once mounted, unless a test holds it back.
+const world = vi.hoisted(() => ({ ready: true }))
+vi.mock('../game/Game', async () => {
+  const { useEffect } = await import('react')
+  const { READY_FRAMES, useLoading } = await import('../store/useLoading')
+  return {
+    default: function World() {
+      useEffect(() => {
+        if (world.ready) useLoading.setState({ physics: true, avatarSettled: true, frames: READY_FRAMES })
+      }, [])
+      return <div data-testid="world" />
+    },
+  }
+})
 
 const desktop: DeviceEnv = { search: '', coarsePointer: false, minSide: 900, webgl2: true }
 const phone: DeviceEnv = { search: '', coarsePointer: true, minSide: 390, webgl2: true }
@@ -16,6 +30,8 @@ beforeEach(() => {
   act(() => useGameStore.getState().toIntro())
   // a returning visitor: the first-visit controls card is tested on its own (and below)
   useHelp.setState({ open: false })
+  useLoading.setState(useLoading.getInitialState(), true)
+  world.ready = true
 })
 
 describe('intro', () => {
@@ -30,6 +46,19 @@ describe('intro', () => {
     render(<App env={desktop} />)
     await userEvent.click(screen.getByRole('button', { name: /explorer/i }))
     expect(await screen.findByTestId('world')).toBeInTheDocument()
+  })
+
+  it('keeps the loading screen up, without the HUD, until the world is drawn', async () => {
+    world.ready = false
+    useHelp.setState({ open: true })
+    render(<App env={desktop} />)
+    await userEvent.click(screen.getByRole('button', { name: /explorer/i }))
+    expect(await screen.findByTestId('world')).toBeInTheDocument()
+    expect(screen.getByRole('progressbar', { name: /chargement du quartier/i })).toBeInTheDocument()
+    expect(screen.queryByRole('region', { name: /commandes/i })).not.toBeInTheDocument()
+    act(() => useLoading.setState({ physics: true, avatarSettled: true, frames: READY_FRAMES }))
+    expect(screen.queryByRole('progressbar')).not.toBeInTheDocument()
+    expect(screen.getByRole('region', { name: /commandes/i })).toBeInTheDocument()
   })
 })
 

@@ -1,6 +1,7 @@
-import { describe, expect, it } from 'vitest'
+import { describe, expect, it, vi } from 'vitest'
+import { PerspectiveCamera, Scene, SpotLight } from 'three'
 import { FLOODLIGHTS } from '../world/court'
-import { FpsWatch, QUALITY, activeFloodlights, effectiveQuality, loadQualityMode, saveQualityMode, QUALITY_KEY } from './quality'
+import { FpsWatch, QUALITY, activeFloodlights, needsPrecompile, precompileQualities, effectiveQuality, loadQualityMode, saveQualityMode, QUALITY_KEY } from './quality'
 
 const memory = () => {
   const m = new Map<string, string>()
@@ -72,5 +73,65 @@ describe('FpsWatch (auto quality)', () => {
     feed(w, 60, 3)
     expect(feed(w, 30, 5)).toBe(true)
     expect(feed(w, 30, 5)).toBe(false)
+  })
+})
+
+describe('precompileQualities', () => {
+  /** A scene with the four floodlights, as Court names them. */
+  function sceneWithFloodlights(visible: boolean[]) {
+    const scene = new Scene()
+    FLOODLIGHTS.forEach((_, i) => {
+      const l = new SpotLight()
+      l.name = `court-flood-${i}`
+      l.visible = visible[i]!
+      scene.add(l)
+    })
+    return scene
+  }
+  const lit = (scene: Scene) => FLOODLIGHTS.map((_, i) => scene.getObjectByName(`court-flood-${i}`)!.visible)
+
+  it('compiles the scene once with the other quality’s floodlights, then puts them back', () => {
+    const scene = sceneWithFloodlights([true, true, true, true])
+    const seen: boolean[][] = []
+    const done = precompileQualities({ compile: (s) => { seen.push(lit(s as Scene)) } }, scene, new PerspectiveCamera(), 'high')
+    expect(done).toBe(true)
+    const low = activeFloodlights('low')
+    expect(seen).toEqual([FLOODLIGHTS.map((_, i) => low.includes(i))])
+    expect(lit(scene)).toEqual([true, true, true, true])
+  })
+
+  it('does the same from low quality, for the high one', () => {
+    const low = activeFloodlights('low')
+    const scene = sceneWithFloodlights(FLOODLIGHTS.map((_, i) => low.includes(i)))
+    const seen: boolean[][] = []
+    precompileQualities({ compile: (s) => { seen.push(lit(s as Scene)) } }, scene, new PerspectiveCamera(), 'low')
+    expect(seen).toEqual([[true, true, true, true]])
+    expect(lit(scene)).toEqual(FLOODLIGHTS.map((_, i) => low.includes(i)))
+  })
+
+  it('does nothing before the court is in the scene', () => {
+    const compile = vi.fn()
+    expect(precompileQualities({ compile }, new Scene(), new PerspectiveCamera(), 'high')).toBe(false)
+    expect(compile).not.toHaveBeenCalled()
+  })
+})
+
+describe('needsPrecompile', () => {
+  const base = { drawn: true, programs: 40, seen: 40 as number | null, mode: 'auto' as const, autoLow: false }
+
+  it('waits for the first frame of the world, then compiles once', () => {
+    expect(needsPrecompile({ ...base, drawn: false, seen: null })).toBe(false)
+    expect(needsPrecompile({ ...base, seen: null })).toBe(true)
+    expect(needsPrecompile(base)).toBe(false)
+  })
+
+  it('compiles again when new materials showed up (the avatar, the signs) while auto can still drop to low', () => {
+    expect(needsPrecompile({ ...base, programs: 53 })).toBe(true)
+  })
+
+  it('stops once auto has dropped to low, or when the quality is chosen by hand', () => {
+    expect(needsPrecompile({ ...base, programs: 53, autoLow: true })).toBe(false)
+    expect(needsPrecompile({ ...base, programs: 53, mode: 'high' })).toBe(false)
+    expect(needsPrecompile({ ...base, programs: 53, mode: 'low' })).toBe(false)
   })
 })

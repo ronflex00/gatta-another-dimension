@@ -9,7 +9,7 @@ import { CameraRig } from './camera/CameraRig'
 import { FiveShots } from './minigame/FiveShots'
 import { avatarLink, shotCamera, shotRuntime } from './minigame/runtime'
 import { useShots } from './minigame/useShots'
-import { FpsWatch } from './render/quality'
+import { FpsWatch, effectiveQuality, needsPrecompile, precompileQualities } from './render/quality'
 import { orbit } from './camera/orbit'
 import { useMouseLook } from './camera/useMouseLook'
 import { Player } from './player/Player'
@@ -20,6 +20,7 @@ import { FRAME_ORDER } from './frameOrder'
 import { zones } from './world/district'
 import { getBus } from '../audio/bus'
 import { musicLink } from '../audio/music'
+import { READY_FRAMES, useLoading } from '../store/useLoading'
 
 // Start streaming the avatar as soon as the 3D chunk arrives (the intro is still on screen).
 preloadAvatar()
@@ -31,6 +32,30 @@ function DebugHandle() {
     if (!new URLSearchParams(window.location.search).has('debug')) return
     Object.assign(window, { __gatta: { renderer: gl, scene, camera, Raycaster, playerState, orbit, zones, shots: { runtime: shotRuntime, avatar: avatarLink, camera: shotCamera, store: useShots, settings: useSettings }, audio: { getBus, musicLink } } })
   }, [gl, scene, camera])
+  return null
+}
+
+/**
+ * Tells the loading screen the physics world is mounted (Rapier initialised), then counts the frames drawn
+ * with everything in place: the first ones compile the shaders, behind the loading screen.
+ */
+function LoadingProbe() {
+  useEffect(() => {
+    useLoading.getState().setPhysics(true)
+    return () => useLoading.getState().setPhysics(false)
+  }, [])
+  const seen = useRef<number | null>(null)
+  useFrame(({ gl, scene, camera }) => {
+    const s = useLoading.getState()
+    if (s.frames < READY_FRAMES) s.frame()
+    // Build the other quality's shader programs ahead of time, so the switch (auto drop to low) does not hitch.
+    const st = useSettings.getState()
+    const programs = gl.info.programs?.length ?? 0
+    if (needsPrecompile({ drawn: useLoading.getState().frames >= 1, programs, seen: seen.current, mode: st.qualityMode, autoLow: st.autoLow })) {
+      const done = precompileQualities(gl, scene, camera, effectiveQuality(st.qualityMode, st.autoLow))
+      seen.current = done ? gl.info.programs?.length ?? 0 : seen.current
+    } else if (seen.current !== null) seen.current = programs
+  })
   return null
 }
 
@@ -58,6 +83,7 @@ function Scene() {
           <Player zones={zones} />
           <FiveShots />
           <CameraRig />
+          <LoadingProbe />
         </Physics>
       </Suspense>
       <DebugHandle />

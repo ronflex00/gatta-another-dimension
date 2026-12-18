@@ -2,6 +2,7 @@
 import { defineConfig, type Plugin } from 'vite'
 import react from '@vitejs/plugin-react'
 import tailwindcss from '@tailwindcss/vite'
+import { fontPreloadTags } from './src/build/fontPreload'
 
 /**
  * Lists the 3D world's code files (the `Game` chunk and the chunks it imports) with their sizes in
@@ -31,8 +32,24 @@ function worldChunks(): Plugin {
   }
 }
 
+/** Preloads the fonts of the first paint from index.html (src/build/fontPreload.ts): no reflow when they arrive. */
+function preloadFonts(): Plugin {
+  let base = '/'
+  return {
+    name: 'gatta-preload-fonts',
+    apply: 'build',
+    configResolved(config) {
+      base = config.base
+    },
+    transformIndexHtml: {
+      order: 'post',
+      handler: (_, ctx) => (ctx.bundle ? fontPreloadTags(Object.keys(ctx.bundle), base) : []),
+    },
+  }
+}
+
 export default defineConfig({
-  plugins: [react(), tailwindcss(), worldChunks()],
+  plugins: [react(), tailwindcss(), worldChunks(), preloadFonts()],
   build: {
     rolldownOptions: {
       output: {

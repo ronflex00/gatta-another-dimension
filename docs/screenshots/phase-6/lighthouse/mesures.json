@@ -1,0 +1,92 @@
+{
+ "date": "2026-12-18",
+ "outil": "Lighthouse 13.9.0, Google Chrome 147 headless, build de production servi par vite preview (localhost:4173)",
+ "url": "/?mode=recruteur",
+ "runs": {
+  "recruteur-mobile": {
+   "scores": {
+    "performance": 80,
+    "accessibility": 100,
+    "best-practices": 100,
+    "seo": 100,
+    "agentic-browsing": 34
+   },
+   "first-contentful-paint": "0.8 s",
+   "largest-contentful-paint": "2.6 s",
+   "total-blocking-time": "110 ms",
+   "cumulative-layout-shift": "0.312",
+   "speed-index": "1.4 s"
+  },
+  "recruteur-desktop": {
+   "scores": {
+    "performance": 100,
+    "accessibility": 100,
+    "best-practices": 100,
+    "seo": 100,
+    "agentic-browsing": 50
+   },
+   "first-contentful-paint": "0.2 s",
+   "largest-contentful-paint": "0.6 s",
+   "total-blocking-time": "0 ms",
+   "cumulative-layout-shift": "0",
+   "speed-index": "0.4 s"
+  },
+  "recruteur-mobile-apres-1": {
+   "scores": {
+    "performance": 98,
+    "accessibility": 100,
+    "best-practices": 100,
+    "seo": 100,
+    "agentic-browsing": 50
+   },
+   "first-contentful-paint": "0.8 s",
+   "largest-contentful-paint": "2.5 s",
+   "total-blocking-time": "60 ms",
+   "cumulative-layout-shift": "0",
+   "speed-index": "1.1 s"
+  },
+  "recruteur-mobile-apres-2": {
+   "scores": {
+    "performance": 97,
+    "accessibility": 100,
+    "best-practices": 100,
+    "seo": 100,
+    "agentic-browsing": 50
+   },
+   "first-contentful-paint": "0.8 s",
+   "largest-contentful-paint": "2.5 s",
+   "total-blocking-time": "70 ms",
+   "cumulative-layout-shift": "0",
+   "speed-index": "1.0 s"
+  },
+  "recruteur-mobile-apres-3": {
+   "scores": {
+    "performance": 97,
+    "accessibility": 100,
+    "best-practices": 100,
+    "seo": 100,
+    "agentic-browsing": 50
+   },
+   "first-contentful-paint": "0.8 s",
+   "largest-contentful-paint": "2.5 s",
+   "total-blocking-time": "70 ms",
+   "cumulative-layout-shift": "0",
+   "speed-index": "1.2 s"
+  },
+  "recruteur-desktop-apres": {
+   "scores": {
+    "performance": 100,
+    "accessibility": 100,
+    "best-practices": 100,
+    "seo": 100,
+    "agentic-browsing": 50
+   },
+   "first-contentful-paint": "0.2 s",
+   "largest-contentful-paint": "0.6 s",
+   "total-blocking-time": "0 ms",
+   "cumulative-layout-shift": "0",
+   "speed-index": "0.4 s"
+  }
+ },
+ "note": "Avant = sans préchargement des polices (CLS 0,31 : le texte se recompose à l'arrivée des polices). Après = 6 polices de la première image préchargées depuis index.html."
+}

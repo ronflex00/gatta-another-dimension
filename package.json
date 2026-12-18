@@ -10,6 +10,7 @@
     "typecheck": "tsc -b",
     "test": "vitest run",
     "test:watch": "vitest",
+    "test:browsers": "playwright test -c playwright.browsers.config.ts",
     "e2e": "playwright test",
     "assets:build": "node tools/assets-build.mjs",
     "assets:menu": "node tools/assets-menu.mjs"

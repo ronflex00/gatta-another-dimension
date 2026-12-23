@@ -3,6 +3,7 @@ import { defineConfig, type Plugin } from 'vite'
 import react from '@vitejs/plugin-react'
 import tailwindcss from '@tailwindcss/vite'
 import { fontPreloadTags } from './src/build/fontPreload'
+import { shareTags } from './src/build/siteUrl'
 
 /**
  * Lists the 3D world's code files (the `Game` chunk and the chunks it imports) with their sizes in
@@ -48,8 +49,17 @@ function preloadFonts(): Plugin {
   }
 }
 
+/** Absolute share URLs once the domain is known: SITE_URL=https://… npm run build (src/build/siteUrl.ts). */
+function siteUrl(): Plugin {
+  return {
+    name: 'gatta-site-url',
+    apply: 'build',
+    transformIndexHtml: (html) => shareTags(html, process.env.SITE_URL),
+  }
+}
+
 export default defineConfig({
-  plugins: [react(), tailwindcss(), worldChunks(), preloadFonts()],
+  plugins: [react(), tailwindcss(), worldChunks(), preloadFonts(), siteUrl()],
   build: {
     rolldownOptions: {
       output: {

@@ -1,4 +1,5 @@
 import { loadingProgress, loadingStep, useLoading } from '../store/useLoading'
+import { useSettings } from '../store/useSettings'
 
 /**
  * Shown from the click on « Explorer le quartier » until the world is drawn. The bar follows what is
@@ -8,8 +9,11 @@ import { loadingProgress, loadingStep, useLoading } from '../store/useLoading'
 export function LoadingScreen() {
   const percent = useLoading((s) => Math.floor(loadingProgress(s) * 100))
   const step = useLoading(loadingStep)
+  const reduce = useSettings((s) => s.reduceMotion)
   return (
-    <div className="fixed inset-0 z-30 overflow-hidden bg-ink">
+    <div className="fixed inset-0 z-30 overflow-hidden bg-ink" data-reduce-motion={reduce || undefined}>
+      {/* screen readers hear each step once; the percent stays on the progress bar */}
+      <p role="status" className="sr-only">Chargement du quartier : {step}</p>
       <div aria-hidden className="absolute -left-20 top-[38%] h-[22%] w-[130%] -rotate-6 bg-red" />
       <div className="relative flex h-full flex-col items-center justify-center gap-8 px-8">
         <p id="loading-title" className="-skew-x-12 font-display text-[clamp(2.5rem,6vw,4.5rem)] font-extrabold uppercase italic leading-none text-cream">

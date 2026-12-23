@@ -16,8 +16,9 @@ export interface Prefetch {
   url: string
 }
 
-/** Reads a response to the end, reporting the bytes received as `id`. */
+/** Reads a response to the end, reporting the bytes received as `id`. An error page is not the file. */
 async function receive(res: Response, id: string, total: number) {
+  if (!res.ok) throw new Error(`HTTP ${res.status}`)
   const report = useLoading.getState().report
   report(id, 0, total)
   if (!res.body) {
@@ -41,16 +42,22 @@ async function receive(res: Response, id: string, total: number) {
  * here first (the bar follows the bytes as they arrive), then imported from the browser cache. Without the
  * list (development server) the import is a single step. Loads once; a failed import can be retried.
  */
-export function createWorldLoader(fetchFn: typeof fetch, importGame: () => Promise<WorldModule>, base: string, prefetch: readonly Prefetch[] = []) {
+/** The prefetch only warms the cache: past this wait (ms) a stalled request no longer holds the import back. */
+export const WARM_LIMIT = 20_000
+
+export function createWorldLoader(fetchFn: typeof fetch, importGame: () => Promise<WorldModule>, base: string, prefetch: readonly Prefetch[] = [], warmLimit = WARM_LIMIT) {
   let pending: Promise<WorldModule> | null = null
   const warm = (p: Prefetch) => fetchFn(p.url)
-    .then((res) => (res.ok ? receive(res, p.id, Number(res.headers.get('content-length')) || 0) : undefined))
+    .then((res) => receive(res, p.id, Number(res.headers.get('content-length')) || 0))
     // the world loads it again and reports its own failure
     .catch(() => undefined)
   const run = async () => {
     // the files the world asks for first are downloaded with the code, and finished before it starts, so
     // that its own request reads them from the cache instead of downloading them a second time
-    const warming = Promise.all(prefetch.map(warm))
+    const warming = Promise.race([
+      Promise.all(prefetch.map(warm)),
+      new Promise<void>((resolve) => setTimeout(resolve, warmLimit)),
+    ])
     let chunks: Chunk[] | null = null
     try {
       const res = await fetchFn(base + WORLD_CHUNKS)

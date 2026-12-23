@@ -9,12 +9,14 @@ import type { DeviceEnv } from '../lib/device'
 
 // WebGL is not available in jsdom: the 3D world is replaced by a marker (unavoidable mock). Like the real
 // world, it reports itself drawn once mounted, unless a test holds it back.
-const world = vi.hoisted(() => ({ ready: true }))
+const world = vi.hoisted(() => ({ ready: true, fails: false }))
 vi.mock('../game/Game', async () => {
   const { useEffect } = await import('react')
   const { READY_FRAMES, useLoading } = await import('../store/useLoading')
   return {
     default: function World() {
+      // a world that cannot start (code download or WebGL failure) throws while rendering
+      if (world.fails) throw new Error('world failed')
       useEffect(() => {
         if (world.ready) useLoading.setState({ physics: true, avatarSettled: true, frames: READY_FRAMES })
       }, [])
@@ -32,6 +34,7 @@ beforeEach(() => {
   useHelp.setState({ open: false })
   useLoading.setState(useLoading.getInitialState(), true)
   world.ready = true
+  world.fails = false
 })
 
 describe('intro', () => {
@@ -59,6 +62,38 @@ describe('intro', () => {
     act(() => useLoading.setState({ physics: true, avatarSettled: true, frames: READY_FRAMES }))
     expect(screen.queryByRole('progressbar')).not.toBeInTheDocument()
     expect(screen.getByRole('region', { name: /commandes/i })).toBeInTheDocument()
+  })
+})
+
+describe('when the 3D world cannot start', () => {
+  const quiet = () => vi.spyOn(console, 'error').mockImplementation(() => {})
+
+  it('says so instead of a blank page, and « Réessayer » loads it again', async () => {
+    const log = quiet()
+    world.fails = true
+    render(<App env={desktop} />)
+    await userEvent.click(screen.getByRole('button', { name: /explorer/i }))
+    const alert = await screen.findByRole('alertdialog', { name: /quartier 3d/i })
+    expect(screen.queryByRole('progressbar')).not.toBeInTheDocument()
+    expect(within(alert).getByRole('button', { name: /réessayer/i })).toHaveFocus()
+    world.fails = false // the connection came back
+    await userEvent.click(within(alert).getByRole('button', { name: /réessayer/i }))
+    expect(await screen.findByTestId('world')).toBeInTheDocument()
+    expect(screen.queryByRole('alertdialog')).not.toBeInTheDocument()
+    log.mockRestore()
+  })
+
+  it('offers recruiter mode, which works without the world', async () => {
+    const log = quiet()
+    world.fails = true
+    render(<App env={desktop} />)
+    await userEvent.click(screen.getByRole('button', { name: /explorer/i }))
+    const alert = await screen.findByRole('alertdialog', { name: /quartier 3d/i })
+    await userEvent.click(within(alert).getByRole('button', { name: /mode recruteur/i }))
+    expect(useGameStore.getState().phase).toBe('recruiter')
+    expect(screen.queryByRole('alertdialog')).not.toBeInTheDocument()
+    expect(screen.getByRole('navigation', { name: /sections/i })).toBeInTheDocument()
+    log.mockRestore()
   })
 })
 

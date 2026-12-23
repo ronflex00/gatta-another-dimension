@@ -8,10 +8,12 @@ export function useFocusTrap(ref: RefObject<HTMLElement | null>): void {
     const root = ref.current
     if (!root) return
     const previous = document.activeElement as HTMLElement | null
-    root.querySelector<HTMLElement>(FOCUSABLE)?.focus()
+    // only what Tab can reach: a roving tabindex puts its other entries at -1
+    const reachable = () => Array.from(root.querySelectorAll<HTMLElement>(FOCUSABLE)).filter((el) => el.tabIndex >= 0)
+    reachable()[0]?.focus()
     const onKey = (e: KeyboardEvent) => {
       if (e.key !== 'Tab') return
-      const items = Array.from(root.querySelectorAll<HTMLElement>(FOCUSABLE))
+      const items = reachable()
       const first = items[0]
       const last = items[items.length - 1]
       if (!first || !last) return

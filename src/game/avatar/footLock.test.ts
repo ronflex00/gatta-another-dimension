@@ -103,6 +103,16 @@ describe('foot lock', () => {
     expect(prev.y).toBeCloseTo(0.1, 3) // down on the ground
   })
 
+  it('a step that lands on a zero-length frame (two renders in one tick) still gives finite heights', () => {
+    const s = createFootLock()
+    for (let i = 0; i <= 10; i++) updateFootLock(s, frame(i * 0.004))
+    stepOut(s)
+    s.weight = 1 - Math.min(1, Math.max(FOOT_LOCK.stepDown, FOOT_LOCK.stepTravel) + 0.05) // past the lift
+    const outs = [updateFootLock(s, frame(0.05, { dt: 0 })), updateFootLock(s, frame(0.05)), updateFootLock(s, frame(0.05))]
+    expect(s.locked).toBe(true)
+    for (const o of outs) expect(Number.isFinite(o.y)).toBe(true)
+  })
+
   it('a foot the animation sweeps along the ground (a turnaround blend) locks where it touches and holds', () => {
     const s = createFootLock()
     const air = (z: number) => frame(z, { heel: { x: 0, y: 0.06, z: z - 0.05 }, ball: { x: 0, y: 0.07, z: z + 0.11 }, ankle: { x: 0, y: 0.16, z } })

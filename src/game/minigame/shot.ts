@@ -1,9 +1,9 @@
 import { AVATAR_CLIPS } from '../avatar/avatarClips'
 import { FLOOR_TOP, HOOP } from '../world/court'
+import { DT, GRAVITY, createBall, simulate, type SimResult, type Vec3 } from './ballPhysics'
 
 type Vector3Like = { x: number; y: number; z: number }
 const setV = (v: Vector3Like, x: number, y: number, z: number) => { v.x = x; v.y = y; v.z = z }
-import { DT, GRAVITY, createBall, simulate, type SimResult, type Vec3 } from './ballPhysics'
 
 const deg = Math.PI / 180
 

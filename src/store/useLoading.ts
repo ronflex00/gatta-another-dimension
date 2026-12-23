@@ -78,3 +78,12 @@ export function loadingStep(s: Snapshot): string {
   if (!s.physics) return 'Physique'
   return 'Premières images'
 }
+
+/**
+ * The loading screen waits for the avatar: settled once its load succeeds, fails (the fallback avatar is
+ * shown), or takes longer than `limit` ms (a stalled request), so it never waits forever.
+ */
+export function settleAvatarBy(load: Promise<unknown>, limit: number): Promise<void> {
+  const settle = () => useLoading.getState().settleAvatar()
+  return Promise.race([load.then(settle, settle), new Promise<void>((resolve) => setTimeout(() => { settle(); resolve() }, limit))])
+}

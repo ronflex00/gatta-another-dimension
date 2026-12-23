@@ -37,7 +37,10 @@ function GroundPlane() {
   const { world, rapier } = useRapier()
   useEffect(() => {
     const c = world.createCollider(new rapier.ColliderDesc(new rapier.HalfSpace({ x: 0, y: 1, z: 0 })))
-    return () => world.removeCollider(c, false)
+    // <Physics> frees its world before its children clean up: only remove what the world still holds
+    return () => {
+      if (world.getCollider(c.handle)) world.removeCollider(c, false)
+    }
   }, [world, rapier])
   return null
 }

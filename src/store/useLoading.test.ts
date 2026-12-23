@@ -1,5 +1,5 @@
-import { beforeEach, describe, expect, it } from 'vitest'
-import { READY_FRAMES, loadingProgress, loadingStep, useLoading, worldReady } from './useLoading'
+import { beforeEach, describe, expect, it, vi } from 'vitest'
+import { READY_FRAMES, loadingProgress, loadingStep, settleAvatarBy, useLoading, worldReady } from './useLoading'
 
 const s = () => useLoading.getState()
 
@@ -72,5 +72,30 @@ describe('loading progress', () => {
     expect(loadingStep(s())).toMatch(/physique/i)
     s().setPhysics(true)
     expect(loadingStep(s())).toMatch(/images/i)
+  })
+})
+
+describe('settleAvatarBy', () => {
+  it('settles the avatar when its load succeeds or fails', async () => {
+    useLoading.setState(useLoading.getInitialState(), true)
+    await settleAvatarBy(Promise.resolve(), 20_000)
+    expect(useLoading.getState().avatarSettled).toBe(true)
+    useLoading.setState(useLoading.getInitialState(), true)
+    await settleAvatarBy(Promise.reject(new Error('404')), 20_000)
+    expect(useLoading.getState().avatarSettled).toBe(true)
+  })
+
+  it('settles it anyway when the request stalls, so the loading screen does not wait forever', async () => {
+    vi.useFakeTimers()
+    try {
+      useLoading.setState(useLoading.getInitialState(), true)
+      void settleAvatarBy(new Promise(() => {}), 20_000)
+      await vi.advanceTimersByTimeAsync(19_000)
+      expect(useLoading.getState().avatarSettled).toBe(false)
+      await vi.advanceTimersByTimeAsync(1_000)
+      expect(useLoading.getState().avatarSettled).toBe(true)
+    } finally {
+      vi.useRealTimers()
+    }
   })
 })

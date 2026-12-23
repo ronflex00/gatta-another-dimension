@@ -98,4 +98,38 @@ describe('world loader', () => {
     await expect(load()).rejects.toThrow('offline')
     await expect(load()).resolves.toBeTruthy()
   })
+
+  it('does not wait forever on a stalled model request: the world is imported after the warm-up limit', async () => {
+    vi.useFakeTimers()
+    try {
+      const fetchFn = vi.fn((url: string) => {
+        if (url.endsWith('.glb')) return new Promise<Response>(() => {}) // never answers
+        if (url.endsWith('world-chunks.json')) return Promise.resolve(Response.json([{ file: 'assets/Game-1.js', bytes: 10 }]))
+        return Promise.resolve(streamed([10]))
+      })
+      const importGame = vi.fn(async () => ({ default: () => null }))
+      const done = createWorldLoader(fetchFn as unknown as typeof fetch, importGame, '/', [{ id: 'avatar', url: '/a.glb' }], 20_000)()
+      await vi.advanceTimersByTimeAsync(19_000)
+      expect(importGame).not.toHaveBeenCalled()
+      await vi.advanceTimersByTimeAsync(2_000)
+      await expect(done).resolves.toBeTruthy()
+      expect(importGame).toHaveBeenCalledTimes(1)
+    } finally {
+      vi.useRealTimers()
+    }
+  })
+
+  it('does not count an error page as downloaded code', async () => {
+    const fetchFn = vi.fn(async (url: string) => {
+      if (url.endsWith('world-chunks.json')) return Response.json([{ file: 'assets/Game-1.js', bytes: 300 }])
+      return new Response('not found', { status: 404 })
+    })
+    const seen: { loaded: number; total: number }[] = []
+    const unsub = useLoading.subscribe((s) => { const d = s.downloads['code:assets/Game-1.js']; if (d) seen.push(d) })
+    await createWorldLoader(fetchFn as unknown as typeof fetch, async () => ({ default: () => null }), '/')()
+    unsub()
+    // reported done (the import fetches it again and reports the real error), but never read as code
+    expect(seen.some((d) => d.loaded > 0 && d.loaded < d.total)).toBe(false)
+  })
 })
+

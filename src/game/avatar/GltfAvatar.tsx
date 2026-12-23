@@ -12,7 +12,8 @@ import { playerState } from '../player/playerState'
 import { eyeOpenness } from './blink'
 import { LEAN, LOOK, leanTarget, lookAngles, pickLookTarget } from './bodyMotion'
 import { firstLoadable } from './avatarSource'
-import { useLoading } from '../../store/useLoading'
+import { settleAvatarBy, useLoading } from '../../store/useLoading'
+import { WARM_LIMIT } from '../../lib/worldLoader'
 import { AVATAR, GAIT, type Locomotion } from './characterConfig'
 import { HAND_BONE, measureBallSocket } from './ballSocket'
 import { applyGlasses } from './glasses'
@@ -28,6 +29,7 @@ import { advancePhase, blendForSpeed, selectLocomotion, startPhase } from './loc
 import { FRAME_ORDER } from '../frameOrder'
 import { OUTLINE_NAME, createOutlineMaterial, toonify } from './toonify'
 import { createPoseGuard } from './poseGuard'
+import { restorePose } from './restPose'
 
 /** development, or `?debug` (Playwright on the production build): the feet pass publishes its state */
 const DEBUG_POSE = import.meta.env.DEV || (typeof window !== 'undefined' && new URLSearchParams(window.location.search).has('debug'))
@@ -40,8 +42,7 @@ export function loadAvatar(): Promise<GLTF> {
     // the loading screen follows the bytes, and waits until the avatar loaded or fell back
     const report = (e: ProgressEvent) => useLoading.getState().report('avatar', e.loaded, e.lengthComputable ? e.total : 0)
     pending = firstLoadable(AVATAR.urls, (url) => new GLTFLoader().setMeshoptDecoder(MeshoptDecoder).loadAsync(url, report))
-    const settle = () => useLoading.getState().settleAvatar()
-    pending.then(settle, settle)
+    void settleAvatarBy(pending, WARM_LIMIT)
   }
   return pending
 }
@@ -58,6 +59,8 @@ const BASKET_FADE: Record<BasketClip, number> = { BasketballIdle: 0.25, Dribble:
 
 /** Toon look, lock sway shader and mixer for the generated avatar (idempotent per loaded scene). */
 function setupRig(scene: Object3D, animations: AnimationClip[]) {
+  // the scene is shared across mounts: measure the rig from its rest pose, not from the last frame's
+  restorePose(scene)
   toonify(scene)
   applyGlasses(scene, AVATAR.glasses)
   let uniforms = createLockUniforms()

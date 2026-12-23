@@ -131,7 +131,8 @@ export function updateFootLock(s: FootLockState, f: FootFrame): FootTarget {
     if (s.stepping) {
       const u0 = 1 - s.weight
       s.land = stepArc(u0)
-      s.landRate = s.land / Math.max(dt, (FOOT_LOCK.stepDown - u0) * FOOT_LOCK.step)
+      // never 0: a landing on a zero-length frame would make the rate infinite and the height NaN
+      s.landRate = s.land / Math.max(dt, (FOOT_LOCK.stepDown - u0) * FOOT_LOCK.step, 1e-3)
     }
     s.locked = true
     s.stepping = false
